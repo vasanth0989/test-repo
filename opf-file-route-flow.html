@@ -1,0 +1,1128 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wire II to OPF by file: the contingency route</title>
+<style>
+:root {
+  --ground: #EEF2F6; --surface: #FFFFFF; --ink: #14213D; --muted: #5C6B85; --hair: #D5DDE8;
+  --wire: #C2571A; --wire-soft: #F7E3D6; --ok: #1F8A5B; --ok-soft: #DDF3E8; --bad: #C8322B; --bad-soft: #FBE2E0;
+  --wait: #A86A0A; --wait-soft: #FBEBCB; --net: #5B6BA8; --net-soft: #E4E8F6;
+  --east: #F4F7FB; --band: #E9EEF5; --dot: #C9D3E0; --shadow: rgba(20, 33, 61, 0.10);
+  --compute: #D9731A; --queue: #C2317F; --data: #3757C8; --ext: #55637A; --guard: #1F8A5B;
+  --display: Bahnschrift, "DIN Alternate", "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", sans-serif;
+  --body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif;
+  --mono: "Cascadia Mono", Consolas, "SF Mono", Menlo, ui-monospace, monospace;
+}
+[data-theme="dark"] {
+  --ground: #0D1524; --surface: #162136; --ink: #E7EDF7; --muted: #94A3BD; --hair: #2A3854;
+  --wire: #F2925A; --wire-soft: #3B2617; --ok: #4CC28D; --ok-soft: #15362A; --bad: #F0706A; --bad-soft: #3E1D1C;
+  --wait: #E5B45A; --wait-soft: #3A2D12; --net: #9AA8E6; --net-soft: #232C4D;
+  --east: #121C2F; --band: #1A2740; --dot: #25324C; --shadow: rgba(0, 0, 0, 0.35);
+  --compute: #F0A050; --queue: #F075B5; --data: #8FA6FF; --ext: #A9B6CC; --guard: #4CC28D;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.45; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--wire); outline-offset: 2px; }
+
+.app { display: grid; grid-template-rows: auto auto 1fr auto; min-height: 100vh; max-width: 1760px; margin: 0 auto; padding: 0 20px; }
+.top { display: flex; align-items: center; gap: 18px; padding: 12px 0 8px; flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 700; font-size: 26px; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1; }
+.brand span { color: var(--wire); }
+.tag { color: var(--muted); font-size: 14px; }
+.navrow { display: flex; padding: 0 0 10px; }
+.seg { display: flex; background: var(--band); border-radius: 10px; padding: 4px; gap: 2px; flex-wrap: wrap; align-items: center; }
+.seg button { border: 0; background: transparent; padding: 7px 13px; border-radius: 7px; font-family: var(--display); font-size: 15px; letter-spacing: 0.02em; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px var(--shadow); }
+.seg .gap { width: 1px; height: 22px; background: var(--hair); margin: 0 8px; }
+.seg button.vw { color: var(--net); }
+.seg button.vw[aria-pressed="true"] { color: var(--ink); }
+.tools { display: flex; gap: 6px; margin-left: auto; }
+.tool { border: 1px solid var(--hair); background: var(--surface); border-radius: 8px; padding: 6px 10px; font-size: 13px; color: var(--muted); }
+
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 356px; gap: 16px; min-height: 0; align-items: start; }
+@media (max-width: 1080px) { .main { grid-template-columns: 1fr; } }
+.stage { background: var(--surface); border: 1px solid var(--hair); border-radius: 14px; overflow: hidden; display: grid; place-items: center; min-height: 300px; }
+.stage svg { display: block; width: 100%; height: auto; max-height: calc(100vh - 372px); }
+.rail { display: grid; gap: 12px; min-height: 0; align-content: start; }
+@media (min-width: 1081px) {
+  .rail { max-height: calc(100vh - 372px); display: flex; flex-direction: column; overflow: hidden; }
+  .rail > .ticket { flex: 0 0 auto; }
+  .rail > .callcard { flex: 0 1 auto; min-height: 96px; display: flex; flex-direction: column; }
+  .callcard .callsb { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+}
+.callcard { position: relative; }
+.callcard.more::after { content: ''; position: absolute; left: 1px; right: 1px; bottom: 1px; height: 34px; border-radius: 0 0 13px 13px; background: linear-gradient(to bottom, transparent, var(--surface) 85%); pointer-events: none; }
+@media (max-width: 1080px) { .rail { grid-template-columns: 1fr 1fr; grid-template-rows: auto; } }
+@media (max-width: 640px) { .rail { grid-template-columns: 1fr; } }
+
+.ticket { background: var(--surface); border: 1px solid var(--hair); border-radius: 14px; overflow: hidden; }
+.ticket header { padding: 10px 16px 8px; border-bottom: 1px dashed var(--hair); }
+.eyebrow { font-family: var(--display); font-size: 12.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.uetr { font-family: var(--mono); font-size: 11.5px; margin-top: 4px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rows { padding: 4px 16px 4px; margin: 0; }
+.row { cursor: help; display: grid; grid-template-columns: 102px 1fr; gap: 8px; padding: 1px 0; border-bottom: 1px solid var(--hair); font-family: var(--mono); font-size: 12.5px; align-items: center; }
+.row:last-child { border-bottom: 0; }
+.row dt { color: var(--muted); }
+.row dd { margin: 0; color: var(--ink); min-height: 18px; display: flex; align-items: center; transition: background-color 600ms ease-out; border-radius: 4px; padding: 0 4px; margin-left: -4px; white-space: nowrap; }
+.row dd.flash { background: var(--wire-soft); transition: none; }
+.pill { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; }
+.pill.wait { background: var(--wait-soft); color: var(--wait); } .pill.go { background: var(--wire-soft); color: var(--wire); }
+.pill.ok { background: var(--ok-soft); color: var(--ok); } .pill.bad { background: var(--bad-soft); color: var(--bad); }
+.empty { padding: 14px 16px 16px; color: var(--muted); font-size: 14px; }
+.counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 8px 14px 10px; }
+.ct { border: 1px solid var(--hair); border-radius: 10px; padding: 3px 4px 6px; text-align: center; }
+.ct b { display: block; font-family: var(--display); font-size: 24px; line-height: 1.1; font-weight: 700; border-radius: 6px; transition: background-color 600ms ease-out; }
+.ct b.flash { background: var(--wire-soft); transition: none; }
+.ct .pill { font-family: var(--mono); font-size: 10.5px; padding: 1px 7px; margin-top: 3px; }
+.callsb { padding: 0 16px 6px; }
+.call { padding: 7px 0 6px; border-bottom: 1px solid var(--hair); }
+.call:last-child { border-bottom: 0; }
+.call .who { font-family: var(--display); font-size: 12.5px; letter-spacing: 0.03em; color: var(--muted); }
+.call .what { display: block; font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--wire); overflow-wrap: anywhere; margin-top: 1px; }
+.call .what.plain { font-family: var(--body); font-size: 13px; color: var(--ink); }
+.call .res { font-size: 12.5px; line-height: 1.36; margin-top: 2px; overflow-wrap: anywhere; }
+.call .res code { font-family: var(--mono); font-size: 11.5px; }
+.net { background: var(--surface); border: 1px solid var(--hair); border-radius: 14px; padding: 10px 16px; align-self: start; }
+.net p { margin: 3px 0 0; font-size: 13.5px; line-height: 1.4; }
+.flagbox { font-family: var(--body); color: var(--ink); background: var(--wire-soft); border: 1px solid var(--wire); border-radius: 12px; padding: 9px 12px 10px; box-shadow: 0 2px 8px var(--shadow); font-size: 13px; line-height: 1.36; }
+.flagbox .eyebrow { font-size: 11.5px; color: var(--wire); font-weight: 700; margin-bottom: 3px; }
+.flagbox.caution { background: var(--wait-soft); border-color: var(--wait); }
+.flagbox.caution .eyebrow { color: var(--wait); }
+
+.dock { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; align-items: start; padding: 10px 0 12px; }
+.left { width: 356px; max-width: 100%; padding-top: 2px; }
+.cover { font-size: 16px; max-width: 104ch; margin-top: 6px; }
+.cover p { margin: 0; font-size: 14px; line-height: 1.4; padding: 5px 10px 6px; border-left: 3px solid var(--net); background: var(--band); border-radius: 0 8px 8px 0; color: var(--ink); }
+.cover .lab { font-family: var(--display); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--net); font-weight: 600; margin-right: 9px; }
+@media (max-width: 760px) { .dock { grid-template-columns: 1fr; } }
+.transport { display: flex; gap: 8px; align-items: center; }
+.btn { border: 1px solid var(--hair); background: var(--surface); border-radius: 10px; padding: 9px 14px; font-family: var(--display); font-size: 16px; letter-spacing: 0.03em; min-width: 68px; }
+.btn.play { background: var(--ink); color: var(--surface); border-color: var(--ink); min-width: 96px; }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.speed { border: 1px solid var(--hair); background: var(--surface); border-radius: 10px; padding: 9px 10px; font-family: var(--mono); font-size: 13px; color: var(--muted); min-width: 96px; }
+.say { min-width: 0; }
+.stops { display: flex; align-items: center; gap: 0; margin: 12px 0 0; }
+.stop { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--hair); background: var(--surface); padding: 0; flex: 0 0 auto; }
+.stop.past { background: var(--ink); border-color: var(--ink); }
+.stop.cur { background: var(--wire); border-color: var(--wire); box-shadow: 0 0 0 4px var(--wire-soft); }
+.link { flex: 1 1 0; height: 2px; background: var(--hair); max-width: 56px; }
+.link.past { background: var(--ink); }
+.cap h2 { font-family: var(--display); font-size: 24px; font-weight: 700; letter-spacing: 0.01em; margin: 0; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cap p { margin: 3px 0 0; font-size: 16px; max-width: 104ch; min-height: 2.9em; }
+.cap .n { color: var(--wire); margin-right: 8px; }
+.moves { display: flex; gap: 8px; margin-top: 8px; min-height: 30px; overflow: hidden; flex-wrap: wrap; max-height: 68px; }
+.mv { font-family: var(--mono); font-size: 12.5px; padding: 5px 11px; border-radius: 99px; border: 1px solid var(--hair); color: var(--muted); background: var(--surface); white-space: nowrap; transition: background-color 200ms ease-out, color 200ms ease-out, border-color 200ms ease-out; }
+.mv b { font-weight: 600; }
+.mv.now { background: var(--wire); border-color: var(--wire); color: #fff; }
+.mv.now.good { background: var(--ok); border-color: var(--ok); } .mv.now.bad { background: var(--bad); border-color: var(--bad); } .mv.now.net { background: var(--net); border-color: var(--net); }
+[data-theme="dark"] .mv.now { color: #0D1524; }
+.mv.done { color: var(--ink); border-color: var(--muted); }
+.mv.done.bad { color: var(--bad); border-color: var(--bad); }
+.hint { color: var(--muted); font-size: 12.5px; margin-top: 10px; line-height: 1.75; }
+.guide { position: fixed; inset: 0; z-index: 20; background: rgba(6, 10, 20, 0.62); display: none; padding: 26px 20px; overflow: auto; }
+.guide.on { display: block; }
+.sheet { max-width: 1080px; margin: 0 auto; background: var(--surface); border: 1px solid var(--hair); border-radius: 16px; padding: 22px 28px 28px; }
+.sheet .x { float: right; }
+.sheet h2 { font-family: var(--display); font-size: 27px; margin: 0; letter-spacing: 0.01em; }
+.sheet .lead { color: var(--muted); margin: 4px 0 0; }
+.sheet h3, .view h3 { font-family: var(--display); font-size: 19px; margin: 24px 0 8px; letter-spacing: 0.02em; }
+.sheet table, .view table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.sheet th, .view th { text-align: left; font-family: var(--display); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); padding: 6px 12px 6px 0; border-bottom: 1px solid var(--hair); }
+.sheet td, .view td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--hair); vertical-align: top; }
+.sheet td:first-child { white-space: nowrap; }
+.sheet code { font-family: var(--mono); font-size: 12.5px; }
+.sheet ol { margin: 6px 0 0; padding-left: 22px; } .sheet li { margin: 5px 0; }
+.sheet p { margin: 6px 0 0; max-width: 90ch; }
+.tip { position: fixed; z-index: 10; width: 330px; background: var(--ink); color: var(--surface); border-radius: 12px; padding: 12px 14px; pointer-events: none; opacity: 0; transform: translateY(4px); transition: opacity 140ms ease-out, transform 140ms ease-out; box-shadow: 0 10px 30px var(--shadow); }
+.tip.on { opacity: 1; transform: none; }
+.tip .k { font-family: var(--display); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.7; }
+.tip .h { font-family: var(--display); font-size: 19px; font-weight: 700; margin-top: 2px; }
+.tip p { margin: 6px 0 0; font-size: 14px; line-height: 1.4; }
+.tip .t { margin-top: 8px; font-size: 12.5px; line-height: 1.38; opacity: 0.72; }
+.tip .s { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(128, 128, 128, 0.35); font-size: 13px; opacity: 0.9; }
+kbd { font-family: var(--mono); font-size: 11.5px; border: 1px solid var(--hair); border-radius: 4px; padding: 0 5px; background: var(--surface); }
+#err { color: var(--bad); font-weight: 600; }
+
+/* the two reading views */
+.view { background: var(--surface); border: 1px solid var(--hair); border-radius: 14px; padding: 20px 28px 26px; margin-bottom: 20px; align-self: start; }
+.view .kick { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.badge { font-family: var(--mono); font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 99px; background: var(--wait-soft); color: var(--wait); border: 1px solid var(--wait); }
+.big { font-family: var(--display); font-size: 33px; line-height: 1.14; font-weight: 700; margin: 8px 0 0; letter-spacing: 0.005em; max-width: 46ch; }
+.big em { font-style: normal; color: var(--wire); }
+.view .lead { color: var(--muted); margin: 8px 0 0; max-width: 118ch; font-size: 15px; }
+.view h3 { margin-top: 20px; }
+.view td.pt, .view th.pt { text-align: right; padding-right: 0; font-family: var(--mono); white-space: nowrap; }
+.view td.id { font-family: var(--mono); color: var(--muted); white-space: nowrap; }
+.view tr.sum td { font-weight: 700; border-bottom: 0; }
+.cols { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 34px; }
+@media (max-width: 1100px) { .cols { grid-template-columns: 1fr; } }
+.kpn { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 700px) { .kpn { grid-template-columns: 1fr; } }
+.kpn > div { border: 1px solid var(--hair); border-radius: 12px; padding: 10px 12px 12px; border-top: 3px solid var(--c); }
+.kpn h4 { margin: 0 0 6px; font-family: var(--display); font-size: 16px; color: var(--c); letter-spacing: 0.03em; }
+.kpn h4 small { font-family: var(--body); font-size: 12px; color: var(--muted); font-weight: 400; letter-spacing: 0; }
+.kpn ul { margin: 0; padding-left: 16px; font-size: 13.5px; } .kpn li { margin: 2px 0; }
+.tlwrap { overflow-x: auto; margin-top: 4px; }
+.tl { position: relative; height: 232px; min-width: 980px; margin: 10px 6px 0; }
+.tl .axis { position: absolute; left: 0; right: 0; top: 64px; height: 2px; background: var(--muted); }
+.tl .mon { position: absolute; top: 70px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); padding-left: 5px; border-left: 1px solid var(--hair); height: 100px; }
+.tl .rng { position: absolute; top: 60px; height: 10px; border-radius: 5px; background: var(--c); z-index: 1; }
+.tl .dotx { position: absolute; top: 59px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--c); border: 2px solid var(--surface); z-index: 3; }
+.tl .bar { position: absolute; left: 0; height: 28px; border-radius: 0 8px 8px 0; border: 1px solid var(--c); border-left: 4px solid var(--c); background: var(--bg); font-family: var(--display); font-size: 15px; line-height: 26px; padding: 0 10px; white-space: nowrap; z-index: 1; }
+.tl .bar span { color: var(--muted); font-family: var(--body); font-size: 12.5px; margin-left: 6px; }
+.fl { position: absolute; white-space: nowrap; font-size: 13px; line-height: 20px; height: 22px; padding: 0 8px; background: var(--surface); border-left: 2px solid var(--c); z-index: 2; color: var(--muted); }
+.fl b { font-family: var(--display); font-size: 14.5px; font-weight: 600; color: var(--ink); letter-spacing: 0.01em; }
+.fl::after { content: ''; position: absolute; left: -2px; width: 2px; background: var(--c); top: 100%; height: var(--d); }
+.fl.r { transform: translateX(-100%); border-left: 0; border-right: 2px solid var(--c); }
+.fl.r::after { left: auto; right: -2px; }
+.fl.dn::after { top: auto; bottom: 100%; }
+.groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 16px; align-items: start; }
+@media (max-width: 1200px) { .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .groups { grid-template-columns: 1fr; } }
+.grp h3 { margin: 0 0 8px; padding-bottom: 6px; border-bottom: 2px solid var(--c); display: flex; justify-content: space-between; align-items: baseline; }
+.grp h3 small { font-family: var(--mono); font-size: 12px; color: var(--muted); font-weight: 400; }
+.risk { border: 1px solid var(--hair); border-left: 4px solid var(--c); border-radius: 10px; padding: 10px 12px 11px; margin-top: 10px; background: var(--east); }
+.risk .no { font-family: var(--mono); font-size: 11.5px; color: var(--c); font-weight: 600; }
+.risk h4 { margin: 1px 0 4px; font-family: var(--display); font-size: 17.5px; line-height: 1.2; letter-spacing: 0.01em; }
+.risk p { margin: 0; font-size: 14px; line-height: 1.42; }
+
+/* diagram */
+svg text { font-family: var(--body); fill: var(--ink); }
+.grid { fill: var(--dot); }
+.region { fill: var(--east); stroke: var(--hair); stroke-width: 1.2; stroke-dasharray: 5 5; }
+.band { fill: var(--band); }
+.rtag { font-family: var(--display); font-size: 12.5px; letter-spacing: 0.14em; text-transform: uppercase; fill: var(--muted); }
+.edge { fill: none; stroke: var(--muted); stroke-width: 1.5; opacity: 0.75; transition: opacity 260ms ease-out; }
+.edge.dashed { stroke: var(--net); stroke-dasharray: 5 5; }
+.edge.faint { opacity: 0.3; stroke-dasharray: 2 5; }
+.live { fill: none; stroke: var(--wire); stroke-width: 3.2; stroke-linecap: round; stroke-dasharray: 9 9; opacity: 0; }
+.live.on { opacity: 1; animation: flow 0.9s linear infinite; }
+.live.net { stroke: var(--net); } .live.bad { stroke: var(--bad); } .live.good { stroke: var(--ok); }
+.live.rev { animation-direction: reverse; }
+@keyframes flow { to { stroke-dashoffset: -36; } }
+.node { transition: opacity 260ms ease-out; }
+.node .card { fill: var(--surface); stroke: var(--hair); stroke-width: 1.3; filter: url(#lift); transition: stroke 200ms ease-out; }
+.node.hot .card { stroke: var(--wire); stroke-width: 2; }
+.node .lbl { font-family: var(--display); font-size: 15.5px; font-weight: 600; letter-spacing: 0.01em; }
+.node .sub { font-size: 11.5px; fill: var(--muted); }
+.tile { opacity: 0.16; }
+.glyph { fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.glyph-t { font-family: var(--display); font-weight: 700; font-size: 19px; }
+.dim { opacity: 0.4; }
+.edge.dim { opacity: 0.3; }
+.edge.faint.dim { opacity: 0.18; }
+.node.ghost { opacity: 0.55; }
+.node.ghost .card { fill: var(--east); stroke-dasharray: 5 4; filter: none; }
+.node.ghost.dim { opacity: 0.34; }
+.node { cursor: help; outline: none; }
+.node.peek { opacity: 1; } .node.peek .card { stroke: var(--ink); stroke-width: 2; }
+.edge.peek { opacity: 1; stroke: var(--ink); stroke-width: 2.4; }
+.hit { fill: none; stroke: transparent; stroke-width: 18; cursor: help; }
+.chip rect { stroke-width: 1; } .chip text { font-family: var(--mono); font-size: 10.5px; font-weight: 600; }
+.chip.wait rect { fill: var(--wait-soft); stroke: var(--wait); } .chip.wait text { fill: var(--wait); }
+.chip.ok rect { fill: var(--ok-soft); stroke: var(--ok); } .chip.ok text { fill: var(--ok); }
+.chip.bad rect { fill: var(--bad-soft); stroke: var(--bad); } .chip.bad text { fill: var(--bad); }
+.chip.go rect { fill: var(--wire-soft); stroke: var(--wire); } .chip.go text { fill: var(--wire); }
+.pkt rect, .pkt circle { fill: var(--wire); } .pkt circle { stroke: var(--surface); stroke-width: 2.5; } .pkt text { font-family: var(--mono); font-size: 12.5px; font-weight: 600; fill: #fff; }
+.pkt { transition: opacity 260ms ease-out; } .pkt.gone { opacity: 0; }
+.pkt .tagg { transition: transform 160ms ease-out; }
+.pkt.good rect, .pkt.good circle { fill: var(--ok); } .pkt.bad rect, .pkt.bad circle { fill: var(--bad); } .pkt.net rect, .pkt.net circle { fill: var(--net); }
+[data-theme="dark"] .pkt text { fill: #0D1524; }
+.pkt.shake .tagg { animation: shake 320ms ease-in-out; }
+@keyframes shake { 25% { translate: -4px 0; } 75% { translate: 4px 0; } }
+.ring { fill: none; stroke: var(--wire); stroke-width: 2.5; opacity: 0; animation: ring 620ms ease-out; }
+.ring.good { stroke: var(--ok); } .ring.bad { stroke: var(--bad); } .ring.net { stroke: var(--net); }
+@keyframes ring { 0% { opacity: 0.9; transform: scale(1); } 100% { opacity: 0; transform: scale(1.09); } }
+@media (prefers-reduced-motion: reduce) { .tip, .mv { transition: none; } .live.on, .ring, .pkt.shake { animation: none; } .edge, .node, .row dd, .ct b { transition: none; } .ring { display: none; } }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <div>
+      <div class="brand">Wire II to OPF <span>by file</span></div>
+      <div class="tag">The contingency route: one file per source channel, in the format OPF already receives</div>
+    </div>
+    <div class="tools">
+      <button class="tool" id="guide-btn" title="Statuses, parts and decisions (G)">Guide</button>
+      <button class="tool" id="theme" title="Switch light and dark (T)">Light</button>
+      <button class="tool" id="full" title="Full screen (F)">Full screen</button>
+    </div>
+  </header>
+  <div class="navrow"><nav class="seg" id="seg" aria-label="Scenario or view"></nav></div>
+
+  <main class="main" id="main">
+    <section class="stage" id="stage" aria-label="Architecture diagram"></section>
+    <aside class="rail">
+      <div class="ticket">
+        <header><div class="eyebrow">Batch · one row per file</div><div class="uetr" id="bid">no batch yet</div></header>
+        <div id="ticket-body"><div class="empty"></div></div>
+      </div>
+      <div class="ticket">
+        <header><div class="eyebrow">Wires of this source today</div><div class="uetr" id="cnt-cap">by status</div></header>
+        <div class="counts">
+          <div class="ct"><b id="c-r">—</b><span class="pill wait">RECEIVED</span></div>
+          <div class="ct"><b id="c-b">—</b><span class="pill go">BATCHED</span></div>
+          <div class="ct"><b id="c-s">—</b><span class="pill ok">SENT</span></div>
+        </div>
+      </div>
+      <div class="ticket callcard">
+        <header><div class="eyebrow">Calls in this step</div></header>
+        <div class="callsb" id="calls-body"></div>
+      </div>
+    </aside>
+  </main>
+
+  <section class="view" id="view-estimate" hidden aria-label="Estimate">
+    <div class="kick"><div class="eyebrow">Estimate</div><span class="badge">High level, plus or minus 30 percent</span></div>
+    <p class="big"><em>x + y:</em> about one extra sprint of build, in exchange for not waiting on the FIS API code drops.</p>
+    <p class="lead">x is the build already planned. y is what the file route adds: about 62 points of new work against about 41 still to build for the API route, so about 20 points more. That is one extra sprint, with a range of half a sprint to two. Capacity: three developers, about 24 points a sprint. 5 points is about one developer-week.</p>
+
+    <h3>Dates</h3>
+    <div class="tlwrap">
+      <div class="tl" role="img" aria-label="Timeline from December 2026 to May 2027. API route build ends mid February 2027. File route build ends early March 2027. FIS code drop 1 early to mid February. FIS code drop 2 early March. End-to-end testing planned to start 1 March. FIS UAT support ends 31 March. Cutover 16 April. Discover infrastructure exit 17 May 2027.">
+        <div class="fl" style="left:65.93%;top:0;--c:var(--net);--d:42px"><b>FIS UAT support ends</b> · 31 Mar</div>
+        <div class="fl r" style="left:41.76%;top:28px;--c:var(--net);--d:14px"><b>FIS code drop 1</b> · early to mid Feb</div>
+        <div class="fl" style="left:49.45%;top:28px;--c:var(--net);--d:14px"><b>FIS code drop 2 (FX)</b> · early Mar</div>
+        <div class="axis"></div>
+        <div class="rng" style="left:34.07%;width:7.69%;--c:var(--net)"></div>
+        <div class="rng" style="left:49.45%;width:3.3%;--c:var(--net)"></div>
+        <div class="dotx" style="left:65.93%;--c:var(--net)"></div>
+        <div class="dotx" style="left:49.45%;--c:var(--wire)"></div>
+        <div class="dotx" style="left:74.73%;--c:var(--wire)"></div>
+        <div class="dotx" style="left:91.76%;--c:var(--bad)"></div>
+        <div class="mon" style="left:0">Dec 2026</div>
+        <div class="mon" style="left:17.03%">Jan 2027</div>
+        <div class="mon" style="left:34.07%">Feb</div>
+        <div class="mon" style="left:49.45%">Mar</div>
+        <div class="mon" style="left:66.48%">Apr</div>
+        <div class="mon" style="left:82.97%">May</div>
+        <div class="bar" style="top:100px;width:41.76%;--c:var(--net);--bg:var(--net-soft)">API route build ends mid Feb 2027<span>then waits for both FIS code drops</span></div>
+        <div class="bar" style="top:134px;width:51.65%;--c:var(--wire);--bg:var(--wire-soft)">File route build ends early Mar 2027<span>no wait for the FIS API code drops</span></div>
+        <div class="fl r dn" style="left:49.45%;top:176px;--c:var(--wire);--d:112px"><b>End-to-end testing planned to start</b> · 1 Mar</div>
+        <div class="fl dn" style="left:74.73%;top:176px;--c:var(--wire);--d:112px"><b>Cutover</b> · 16 Apr</div>
+        <div class="fl r dn" style="left:91.76%;top:204px;--c:var(--bad);--d:140px"><b>Discover infrastructure exit</b> · 17 May</div>
+      </div>
+    </div>
+    <p class="lead">FIS code drop 1 covers non-FX wires with sanctions screening removed. It moves a week later if the statement of work is signed a week late.</p>
+
+    <div class="cols">
+      <div>
+        <h3>New work for the file route</h3>
+        <table>
+          <tr><th>#</th><th>Work</th><th class="pt">Points</th></tr>
+          <tr><td class="id">F1</td><td>Confirm the file layout, names, schedule and acknowledgement with the people who run MTA and with FIS. Get sample files.</td><td class="pt">3</td></tr>
+          <tr><td class="id">F2</td><td>Flat-file writer in the mapping library: detail record per wire type, header, trailer, fixed-width rules, tests against real files.</td><td class="pt">10</td></tr>
+          <tr><td class="id">F3</td><td>What MTA adds today: settlement account choice, source codes, sequence numbers, window id.</td><td class="pt">5</td></tr>
+          <tr><td class="id">F4</td><td>Batches table and batch endpoints in the Wire II API. One wire in exactly one file.</td><td class="pt">8</td></tr>
+          <tr><td class="id">F5</td><td>File Builder: cut message, Turing, build, hash, PGP, Outbound bucket.</td><td class="pt">8</td></tr>
+          <tr><td class="id">F6</td><td>Cut schedule per source, holidays, late-wire rule.</td><td class="pt">3</td></tr>
+          <tr><td class="id">F7</td><td>File routes out and back: buckets, keys, EFG and DFTP routes, approvals. Our part only; the waiting time for approvals is not in the points.</td><td class="pt">5</td></tr>
+          <tr><td class="id">F8</td><td>Return path: acknowledgement and reject reader, status to PayX.</td><td class="pt">5</td></tr>
+          <tr><td class="id">F9</td><td>Reconciliation report, alarms, resend and runbook.</td><td class="pt">5</td></tr>
+          <tr><td class="id">F10</td><td>Manual wires as a file source: its own file pattern and frequent cuts.</td><td class="pt">5</td></tr>
+          <tr><td class="id">F11</td><td>Tests with the FIS batch component in UAT, cutover rehearsal per source.</td><td class="pt">5</td></tr>
+          <tr class="sum"><td></td><td>New work</td><td class="pt">62</td></tr>
+        </table>
+        <p class="lead">57 points if manual wires stay keyed in OPF (F10 falls away).</p>
+      </div>
+      <div>
+        <h3>The two routes side by side</h3>
+        <table>
+          <tr><th></th><th>API route</th><th>File route</th></tr>
+          <tr><td>Work common to both: intake, table, Turing, status, Sweeper, environments</td><td>same</td><td>same</td></tr>
+          <tr><td>Work only this route needs, still to build</td><td>about 41</td><td>about 62</td></tr>
+          <tr><td>Finished work set aside</td><td>none</td><td>about 15: FIS JSON conversion, FIS client, stub</td></tr>
+          <tr><td>Build ends, same capacity</td><td>mid February 2027</td><td>early March 2027</td></tr>
+          <tr><td>FIS code drops needed</td><td>two: February and March</td><td>none for screening if it stays in OPF; otherwise one</td></tr>
+          <tr><td>What sets the date from outside</td><td>the FIS statement of work and both code drops</td><td>the file layout, two file routes, FIS accepting a new sender and a file for manual wires</td></tr>
+        </table>
+        <h3>Against the API design</h3>
+        <div class="kpn">
+          <div style="--c:var(--ok)"><h4>Kept</h4><ul><li>Wire II API intake and validation</li><li>Transactions table</li><li>Payment object</li><li>Turing</li><li>Report to PayX</li><li>Sweeper</li><li>Dead-letter queues</li><li>Alarms</li><li>Second region</li></ul></div>
+          <div style="--c:var(--wait)"><h4>Parked <small>not deleted</small></h4><ul><li>FIS OPF API client</li><li>pain.001 v11 to FIS JSON</li><li>The per-wire Pipe and submit queue</li><li>Circuit breaker and Breaker table</li><li>Path check</li></ul></div>
+          <div style="--c:var(--wire)"><h4>New</h4><ul><li>Batches table</li><li>Cut schedule and cut queue</li><li>File Builder: the Submitter service with a different job</li><li>Flat-file writer in the mapping library</li><li>Outbound and Inbound buckets</li><li>PGP keys</li><li>Two file routes, out and back</li><li>Return reader</li><li>Reconciliation report</li><li>Resend</li></ul></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="view-risks" hidden aria-label="Risks and questions">
+    <div class="kick"><div class="eyebrow">Risks and questions</div><span class="badge">12 open</span></div>
+    <p class="big">The build is ours. <em>The date is set by twelve answers</em> that have to come from outside.</p>
+    <div class="groups">
+      <div class="grp" style="--c:var(--data)">
+        <h3>File and format <small>3</small></h3>
+        <div class="risk"><div class="no">1</div><h4>The exact file layout is not confirmed</h4><p>The layout in hand may be what a channel sends to MTA, not what MTA sends to OPF. The file writer cannot be finished without the right one.</p></div>
+        <div class="risk"><div class="no">2</div><h4>What MTA adds to the file</h4><p>MTA sets the settlement account, the source code and the sequence numbers. Wire II has to do this once MTA is gone, and the rules are still to be collected.</p></div>
+        <div class="risk"><div class="no">12</div><h4>A file sent twice</h4><p>It is not known how FIS detects a duplicate file. Sending a file again is only safe once that is clear.</p></div>
+      </div>
+      <div class="grp" style="--c:var(--net)">
+        <h3>FIS <small>4</small></h3>
+        <div class="risk"><div class="no">3</div><h4>More than one file per source per day</h4><p>Sending 85 wires at the cut and 5 in the next one only works if FIS takes a second file from the same source.</p></div>
+        <div class="risk"><div class="no">4</div><h4>What comes back</h4><p>It is not known whether the answer is per file or per wire. Rejected single records show only on OPF screens today, so a wire could fail without Wire II being told.</p></div>
+        <div class="risk"><div class="no">9</div><h4>FX wires</h4><p>It is not confirmed that the batch path can trigger the FX step. If it cannot, FX wires need another way in.</p></div>
+        <div class="risk"><div class="no">11</div><h4>A second statement of work</h4><p>A new sender, a new file pattern and UAT support may still need their own agreement with FIS. That would bring a wait back.</p></div>
+      </div>
+      <div class="grp" style="--c:var(--wire)">
+        <h3>Routes and approvals <small>3</small></h3>
+        <div class="risk"><div class="no">5</div><h4>Files from Capital One to Discover</h4><p>Only the other direction is approved today. Without this approval the file cannot reach DFTP.</p></div>
+        <div class="risk"><div class="no">6</div><h4>DFTP after 17 May 2027</h4><p>If DFTP does not stay after the Discover infrastructure exit, the route changes to a direct one from Capital One to FIS.</p></div>
+        <div class="risk"><div class="no">10</div><h4>Bank cut-offs</h4><p>The banks cut off at 9:00 and 10:00 ET. Two more file hops in the path leave less time before them.</p></div>
+      </div>
+      <div class="grp" style="--c:var(--wait)">
+        <h3>Sanctions (OFAC) screening and manual wires <small>2</small></h3>
+        <div class="risk"><div class="no">7</div><h4>Where sanctions (OFAC) screening runs</h4><p>Proposed: it stays in OPF and PayX skips its check on this route. That needs Compliance Link to stay until OPF is left, and agreement from compliance and FIS. If it moves to PayX, FIS must remove it from OPF and manual wires need their own file.</p></div>
+        <div class="risk"><div class="no">8</div><h4>Manual wires have no file today</h4><p>Only if screening moves to PayX: FIS must set up a new file pattern, and the flat record may not carry everything a manual wire needs.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="dock" id="dock">
+    <div class="left">
+      <div class="transport">
+        <button class="btn" id="prev">Back</button>
+        <button class="btn play" id="play">Play</button>
+        <button class="btn" id="next">Next</button>
+        <button class="speed" id="speed" title="Playback speed">Speed 1×</button>
+      </div>
+      <div class="stops" id="stops"></div>
+      <div class="hint"><kbd>Space</kbd> play · <kbd>←</kbd> <kbd>→</kbd> step · <kbd>1</kbd>–<kbd>5</kbd> scenario · <kbd>E</kbd> estimate · <kbd>R</kbd> risks · <kbd>G</kbd> guide · hover a box or a line for details <span id="err"></span></div>
+    </div>
+    <div class="say">
+      <div class="cap" aria-live="polite"><h2 id="cap-title"></h2><p id="cap-text"></p></div>
+      <div class="cover"><p><span class="lab" id="note-title"></span><span id="note-text"></span></p></div>
+      <div class="moves" id="moves" aria-label="What travels in this step"></div>
+    </div>
+  </footer>
+</div>
+
+<div class="guide" id="guide" role="dialog" aria-label="Guide">
+  <div class="sheet">
+    <button class="tool x" id="guide-x">Close</button>
+    <h2>How the file route works</h2>
+    <p class="lead">Everything up to the Wire II API stays as planned. Wire II stores each wire. At set times it builds one flat file per source channel, in the format OPF already receives from MTA today, and sends it by file transfer. FIS processes it with the batch component it runs in production today. MTA is retired on either route.</p>
+
+    <h3>The status of a wire</h3>
+    <table>
+      <tr><th>Status</th><th>It means</th><th>What happens next</th></tr>
+      <tr><td><span class="pill wait">RECEIVED</span></td><td>Stored, 202 returned.</td><td>It waits for the next cut of its source.</td></tr>
+      <tr><td><span class="pill go">BATCHED</span></td><td>It belongs to exactly one batch, and so to exactly one file.</td><td>The file is built, sent and acknowledged.</td></tr>
+      <tr><td><span class="pill ok">SENT</span></td><td>FIS acknowledged the file that carries it.</td><td>The wire is reported to the PayX status API.</td></tr>
+      <tr><td><span class="pill bad">REJECTED</span> <span class="pill bad">FAILED</span></td><td>The wire was refused or could not be sent.</td><td>What FIS returns per wire is still an open question.</td></tr>
+    </table>
+
+    <h3>The status of a batch</h3>
+    <table>
+      <tr><th>Status</th><th>It means</th></tr>
+      <tr><td><span class="pill wait">OPEN</span></td><td>A cut has started and wires are being moved into the batch.</td></tr>
+      <tr><td><span class="pill wait">CLOSED</span></td><td>The list of wires is fixed. Nothing is added later.</td></tr>
+      <tr><td><span class="pill go">WRITTEN</span></td><td>The file is built, hashed, encrypted and in the Outbound bucket. The row holds the file name, count, total and hash.</td></tr>
+      <tr><td><span class="pill go">DELIVERED</span></td><td>The file has left for FIS.</td></tr>
+      <tr><td><span class="pill ok">ACKNOWLEDGED</span></td><td>The acknowledgement came back. The wires of the batch become SENT.</td></tr>
+      <tr><td><span class="pill bad">REJECTED</span></td><td>FIS refused the file.</td></tr>
+    </table>
+
+    <h3>Who does what</h3>
+    <table>
+      <tr><th>Part</th><th>Job</th></tr>
+      <tr><td>Wire II API</td><td>Accepts and stores each wire. The only writer of wires and batches: it closes a batch and records what happened to a file.</td></tr>
+      <tr><td>Cut schedule and cut queue</td><td>One message per source at each cut time: source, business date, cut.</td></tr>
+      <tr><td>File Builder</td><td>One service with two inputs. On a cut it builds, hashes, encrypts and stores the file. On a returned file it records the acknowledgement and reports each wire to PayX.</td></tr>
+      <tr><td>EFG and DFTP</td><td>Carry the file to FIS and the acknowledgement back, over the route MTA uses today.</td></tr>
+      <tr><td>FIS</td><td>MD5 check, control-sum check, conversion of each record to pain.001 v9, then processing, sanctions (OFAC) screening and settlement in OPF, as today. No code change.</td></tr>
+      <tr><td>Sweeper</td><td>Watches for a batch not acknowledged in time, wires that arrive after the last cut of the day, and a cut that did not run. It raises alarms and changes nothing by itself.</td></tr>
+    </table>
+
+    <h3>Six decisions in the design</h3>
+    <ol>
+      <li>Store the payment as received and build the file at cut time. No flat record is kept per request.</li>
+      <li>Group by source. Send what has arrived at the cut and never wait for missing wires. Late wires go in the next cut.</li>
+      <li>A wire belongs to exactly one file. A conditional write enforces it when the batch closes.</li>
+      <li>Route through DFTP so FIS sees the sender and the route it knows. A direct route from Capital One to FIS is the fallback if DFTP cannot stay after 17 May 2027.</li>
+      <li>Account numbers are detokenized only while the file is built. The file is encrypted before it is stored.</li>
+      <li>The File Builder is the Submitter service with a different job, so its repository, pipeline, Turing access and queue pattern are reused.</li>
+    </ol>
+
+    <h3>The calls inside Wire II</h3>
+    <table>
+      <tr><th>Call</th><th>Who calls it</th><th>What it does</th></tr>
+      <tr><td><code>POST /wires</code></td><td>PayX, once per wire</td><td>Stores the payment with its source and business date, status RECEIVED. Answers 202.</td></tr>
+      <tr><td><code>POST /internal/batches</code></td><td>File Builder, at a cut</td><td>Moves every RECEIVED wire of the source into one batch and returns the batch id, the count and the total. The same cut id again returns the same batch.</td></tr>
+      <tr><td><code>GET /internal/batches/{batchId}/wires</code></td><td>File Builder, before it builds</td><td>Returns the wires of the batch in pages of 100, until there is no cursor. The count is checked against the batch.</td></tr>
+      <tr><td><code>PUT /internal/batches/{batchId}</code></td><td>File Builder</td><td>Records that the file was written, then that it was delivered.</td></tr>
+      <tr><td><code>PUT /internal/batches/{batchId}/acknowledgement</code></td><td>File Builder, on a returned file</td><td>Batch ACKNOWLEDGED, its wires SENT.</td></tr>
+      <tr><td><code>PATCH /internal/wires/{uetr}</code></td><td>File Builder</td><td>Marks a wire as reported to PayX.</td></tr>
+      <tr><td><code>POST /internal/batches/{batchId}/resends</code></td><td>Operator</td><td>Sends the same file again under the same name.</td></tr>
+    </table>
+  </div>
+</div>
+<div class="tip" id="tip" role="tooltip"></div>
+<script>
+window.onerror = function (m, s, l) { document.getElementById('err').textContent = ' Script error: ' + m + ' (line ' + l + ')'; };
+/* data:begin */
+const W = 1344, H = 786;
+
+/* ---------- the drawing ---------- */
+const NODES = [
+  { id: 'chan', x: 10, y: 38, w: 176, h: 66, label: 'Source channels', sub: 'Pulse, EPP, WorldPay, others', role: 'ext', icon: 'file' },
+  { id: 'gw', x: 214, y: 38, w: 236, h: 66, label: 'Payment network gateway', sub: 'splits a file into single wires', role: 'ext', icon: 'split' },
+  { id: 'payx', x: 486, y: 38, w: 176, h: 66, label: 'PayX', sub: 'routes, one call per wire', role: 'ext', icon: 'svc' },
+  { id: 'onepay', x: 702, y: 38, w: 176, h: 66, label: 'OnePay', sub: 'manual wires', role: 'ext', icon: 'key' },
+  { id: 'sweeper', x: 54, y: 172, w: 176, h: 66, label: 'Sweeper', sub: 'Lambda, every few minutes', role: 'compute', icon: 'lambda' },
+  { id: 'tx', x: 270, y: 172, w: 176, h: 66, label: 'Transactions', sub: 'DynamoDB, one row per wire', role: 'data', icon: 'table' },
+  { id: 'batch', x: 270, y: 256, w: 176, h: 66, label: 'Batches', sub: 'DynamoDB, one row per file', role: 'data', icon: 'table' },
+  { id: 'api', x: 486, y: 172, w: 176, h: 150, label: 'Wire II API', sub: 'ECS Fargate, POST /wires', role: 'compute', icon: 'svc' },
+  { id: 'status', x: 702, y: 256, w: 176, h: 66, label: 'PayX status API', sub: 'final status per wire', role: 'ext', icon: 'svc' },
+  { id: 'sched', x: 54, y: 378, w: 176, h: 66, label: 'Cut schedule', sub: 'EventBridge Scheduler, per source', role: 'compute', icon: 'clock' },
+  { id: 'cutq', x: 270, y: 378, w: 176, h: 66, label: 'Cut queue', sub: 'SQS + DLQ', role: 'queue', icon: 'queue' },
+  { id: 'builder', x: 486, y: 378, w: 176, h: 66, label: 'File Builder', sub: 'ECS Fargate worker', role: 'compute', icon: 'build' },
+  { id: 'turing', x: 702, y: 378, w: 176, h: 66, label: 'Turing', sub: 'detokenize', role: 'guard', icon: 'shield' },
+  { id: 'mta', x: 918, y: 378, w: 176, h: 66, label: 'MTA', sub: 'retired', role: 'ext', icon: 'main', ghost: true },
+  { id: 'out', x: 486, y: 494, w: 176, h: 66, label: 'Outbound files', sub: 'S3, KMS', role: 'data', icon: 'bucket' },
+  { id: 'efg', x: 702, y: 494, w: 176, h: 66, label: 'EFG', sub: 'Capital One file gateway', role: 'ext', icon: 'pipe' },
+  { id: 'dftp', x: 918, y: 494, w: 176, h: 66, label: 'DFTP', sub: 'Discover file transfer', role: 'ext', icon: 'pipe' },
+  { id: 'land', x: 1134, y: 494, w: 176, h: 66, label: 'FIS file landing', sub: 'FIS SFTP, MD5 check', role: 'ext', icon: 'file' },
+  { id: 'adapter', x: 1134, y: 378, w: 176, h: 66, label: 'Batch adapter', sub: 'control sum, flat file to pain.001 v9', role: 'ext', icon: 'split' },
+  { id: 'opf', x: 1134, y: 262, w: 176, h: 66, label: 'OPF', sub: 'processing and settlement', role: 'ext', icon: 'bank' },
+  { id: 'sanc', x: 1134, y: 150, w: 176, h: 66, label: 'Sanctions (OFAC)', sub: 'screening · FSIS, Compliance Link', role: 'guard', icon: 'shield' },
+  { id: 'opfapi', x: 1134, y: 38, w: 176, h: 66, label: 'FIS OPF API', sub: 'plan of record, not used here', role: 'ext', icon: 'svc', ghost: true },
+  { id: 'retq', x: 270, y: 610, w: 176, h: 66, label: 'Return queue', sub: 'SQS + DLQ', role: 'queue', icon: 'queue' },
+  { id: 'inb', x: 486, y: 610, w: 176, h: 66, label: 'Inbound files', sub: 'S3, KMS', role: 'data', icon: 'bucket' },
+];
+const EDGES = [
+  { id: 'e1', a: 'chan', b: 'gw', pts: [[186, 71], [214, 71]] },
+  { id: 'e2', a: 'gw', b: 'payx', pts: [[450, 71], [486, 71]] },
+  { id: 'eo', a: 'onepay', b: 'payx', pts: [[702, 71], [662, 71]] },
+  { id: 'e3', a: 'payx', b: 'api', pts: [[574, 104], [574, 172]] },
+  { id: 'e4', a: 'api', b: 'tx', pts: [[486, 205], [446, 205]] },
+  { id: 'e5', a: 'api', b: 'batch', pts: [[486, 289], [446, 289]] },
+  { id: 'c1', a: 'sched', b: 'cutq', pts: [[230, 411], [270, 411]] },
+  { id: 'c2', a: 'cutq', b: 'builder', pts: [[446, 411], [486, 411]] },
+  { id: 'c3', a: 'builder', b: 'api', pts: [[574, 378], [574, 322]] },
+  { id: 'c4', a: 'builder', b: 'turing', pts: [[662, 424], [702, 424]] },
+  { id: 'c5', a: 'builder', b: 'out', pts: [[606, 444], [606, 494]] },
+  { id: 's1', a: 'builder', b: 'status', pts: [[662, 392], [682, 392], [682, 289], [702, 289]] },
+  { id: 'o1', a: 'out', b: 'efg', pts: [[662, 514], [702, 514]] },
+  { id: 'o2', a: 'efg', b: 'dftp', pts: [[878, 514], [918, 514]] },
+  { id: 'o3', a: 'dftp', b: 'land', pts: [[1094, 514], [1134, 514]] },
+  { id: 'f1', a: 'land', b: 'adapter', pts: [[1222, 494], [1222, 444]] },
+  { id: 'f2', a: 'adapter', b: 'opf', pts: [[1222, 378], [1222, 328]] },
+  { id: 'k1', a: 'opf', b: 'sanc', pts: [[1190, 262], [1190, 216]], of: 'sanc' },
+  { id: 'k2', a: 'sanc', b: 'opf', pts: [[1254, 216], [1254, 262]], dashed: true, of: 'sanc' },
+  { id: 'r1', a: 'land', b: 'dftp', pts: [[1134, 540], [1094, 540]], dashed: true },
+  { id: 'r2', a: 'dftp', b: 'efg', pts: [[918, 540], [878, 540]], dashed: true },
+  { id: 'r3', a: 'efg', b: 'inb', pts: [[790, 560], [790, 643], [662, 643]], dashed: true },
+  { id: 'r4', a: 'inb', b: 'retq', pts: [[486, 643], [446, 643]], dashed: true },
+  { id: 'r5', a: 'retq', b: 'builder', pts: [[358, 610], [358, 469], [526, 469], [526, 444]], dashed: true },
+  { id: 'd1', a: 'sweeper', b: 'tx', pts: [[230, 205], [270, 205]], dashed: true },
+  { id: 'd2', a: 'sweeper', b: 'batch', pts: [[142, 238], [142, 289], [270, 289]], dashed: true },
+  { id: 't1', a: 'chan', b: 'dftp', pts: [[24, 104], [24, 744], [1068, 744], [1068, 560]], of: 'mta' },
+  { id: 't2', a: 'dftp', b: 'mta', pts: [[968, 494], [968, 444]], of: 'mta' },
+  { id: 't3', a: 'mta', b: 'dftp', pts: [[1044, 444], [1044, 494]], of: 'mta' },
+  { id: 'p1', a: 'api', b: 'opfapi', pts: [[636, 172], [636, 126], [1222, 126], [1222, 104]], of: 'opfapi' },
+];
+
+/* ---------- hover details ---------- */
+const INFO = {
+  chan: ['Discover', 'Pulse, EPP, WorldPay and other channels send their wires as a file, as they do today.', 'Nothing changes for a channel on the file route.'],
+  gw: ['Capital One', 'Takes a channel file, turns it into single wires and passes each one on.', 'Unchanged on the file route.'],
+  payx: ['Capital One', 'Processes each wire, routes it and calls POST /wires on the Wire II API, one call per wire.', 'On the plan of record it screens each wire with Bridger first. On the file route it does not screen (proposed): OPF screens, as today.'],
+  onepay: ['Capital One', 'Where a manual wire is keyed if screening moves to PayX.', 'With screening in OPF (proposed), manual wires stay keyed in OPF as today.'],
+  sweeper: ['Wire II on AWS · Lambda', 'Watches for a batch not acknowledged in time, wires that arrive after the last cut of the day, and a cut that did not run.', 'It raises alarms. It changes nothing by itself.'],
+  tx: ['Wire II on AWS · DynamoDB', 'One row per wire: the payment as received, its source channel, its business date and its status.', 'RECEIVED, then BATCHED, then SENT. Or REJECTED or FAILED.'],
+  batch: ['Wire II on AWS · DynamoDB', 'One row per file: the wires in it, the count, the total, the file name and the hash.', 'OPEN, CLOSED, WRITTEN, DELIVERED, ACKNOWLEDGED. Or REJECTED.'],
+  api: ['Wire II on AWS · ECS Fargate', 'Takes each wire, stores it and answers 202. It is the only writer of wires and batches: it closes a batch and records what happened to a file.', 'The File Builder reaches both tables only through this API.'],
+  status: ['Capital One', 'Takes the final status of each wire from Wire II.', 'A wire is marked as reported once PayX has taken its status.'],
+  sched: ['Wire II on AWS · EventBridge Scheduler', 'Holds the cut times of each source channel. At a cut time it puts one message on the cut queue.', 'Holidays and the rule for late wires belong here.'],
+  cutq: ['Wire II on AWS · SQS', 'Holds the cut messages: source channel, business date, cut.', 'A message that keeps failing goes to the dead-letter queue and raises an alarm.'],
+  builder: ['Wire II on AWS · ECS Fargate', 'Builds the file at a cut and reads what comes back. One service with two inputs: the cut queue and the return queue.', 'It is the Submitter service of the API design with a different job.'],
+  turing: ['Capital One', 'Turns account tokens back into account numbers.', 'Called only while a file is built. The file is encrypted before it is stored.'],
+  mta: ['Discover mainframe application', 'Builds the file for OPF today: it validates the wires, picks the settlement account and adds the header and the trailer.', 'Retired on either route. Wire II takes over what it does for the file.'],
+  out: ['Wire II on AWS · S3, KMS', 'Where the finished file waits to be picked up. It is PGP-encrypted and signed before it is stored.'],
+  efg: ['Capital One file gateway', 'Picks the file up and delivers it to DFTP. It brings the acknowledgement back the same way.', 'Moving files from Capital One to Discover still needs approval.'],
+  dftp: ['Discover file transfer', 'Forwards the file to FIS over the route MTA uses today, so FIS sees a sender and a route it knows.', 'Whether DFTP stays after 17 May 2027 is open.'],
+  land: ['FIS', 'Where files arrive at FIS. The MD5 hash of each file is checked here.'],
+  adapter: ['FIS', 'Checks the control sum, converts each record of the flat file to pain.001 v9 and hands it to OPF.', 'In production today. No FIS code change for the file route.'],
+  opf: ['FIS', 'Processes each wire and settles it through the correspondent banks and the Fed, as today.', 'Sanctions screening is its last check before the bank.'],
+  sanc: ['FIS · FSIS with the Acuity adapter', 'Sanctions (OFAC) screening is the last check in OPF before the bank, after data validation, the risk filters and the duplicate check. OPF sends each wire here, and it calls Compliance Link, the Discover screening system. A clear answer lets the wire go.', 'An alert holds the wire in OPF until compliance decides in Compliance Link. A released wire may need its value date repaired. Drawdown requests are not screened today.'],
+  opfapi: ['FIS', 'The plan of record: one request per wire. It needs two FIS code drops, in February and March 2027.', 'Not used on the file route. The work done for it is parked, not deleted.'],
+  retq: ['Wire II on AWS · SQS', 'Tells the File Builder that a file has come back.', 'A message that keeps failing goes to the dead-letter queue and raises an alarm.'],
+  inb: ['Wire II on AWS · S3, KMS', 'Where the acknowledgement file lands when it comes back.'],
+};
+const WIRE = {
+  e1: ['Way out', 'The channel file, as today.'],
+  e2: ['Way out', 'Single wires, one at a time.'],
+  eo: ['Way out', 'A manual wire, keyed by a person.'],
+  e3: ['Way out', 'POST /wires, one call per wire. The API answers 202 once the wire is stored.'],
+  e4: ['Way out', 'The API writes the wire row and later its status: RECEIVED, BATCHED, SENT.'],
+  e5: ['Way out', 'The API writes the batch row: closed, written, delivered, acknowledged.'],
+  c1: ['Way out', 'One cut message per source at each cut time.'],
+  c2: ['Way out', 'The File Builder takes the cut message.'],
+  c3: ['Way out', 'The File Builder closes the batch and records what happened to the file. All through the API.'],
+  c4: ['Way out', 'Account tokens go out, account numbers come back. Only while a file is built.'],
+  c5: ['Way out', 'The finished file: hashed, PGP-encrypted and signed.'],
+  s1: ['Way out', 'The final status of each wire, once its file is acknowledged.'],
+  o1: ['Way out', 'EFG picks the file up from the bucket.'],
+  o2: ['Way out', 'EFG delivers the file to DFTP. This direction still needs approval.'],
+  o3: ['Way out', 'DFTP forwards the file to FIS over the route MTA uses today.'],
+  f1: ['Way out', 'After the MD5 check the file goes to the batch adapter.'],
+  f2: ['Way out', 'Each record, converted to pain.001 v9.'],
+  k1: ['Check', 'OPF sends each wire to sanctions screening as its last check before the bank.'],
+  k2: ['Check', 'A clear answer lets the wire go. An alert holds it in OPF until compliance decides.'],
+  r1: ['Way back', 'The acknowledgement file leaves FIS.'],
+  r2: ['Way back', 'DFTP hands the acknowledgement to EFG.'],
+  r3: ['Way back', 'EFG puts the acknowledgement in the Inbound bucket.'],
+  r4: ['Way back', 'A new file in the bucket puts a message on the return queue.'],
+  r5: ['Way back', 'The File Builder takes the message and reads the acknowledgement.'],
+  d1: ['Check', 'The Sweeper looks for wires that arrived after the last cut of the day.'],
+  d2: ['Check', 'The Sweeper looks for a batch that was not acknowledged in time, and for a cut that did not run.'],
+  t1: ['Today only', 'A channel file goes to DFTP. This path ends when MTA is retired.'],
+  t2: ['Today only', 'DFTP hands the channel file to MTA, and later the acknowledgement.'],
+  t3: ['Today only', 'MTA hands its flat file to DFTP.'],
+  p1: ['Plan of record only', 'One request per wire to the FIS OPF API. Not used on the file route.'],
+};
+
+/* ---------- the stories ---------- */
+const m = (e, label, kind, rev) => ({ e, label, kind: kind || 'req', rev: !!rev });
+const B0800 = { batchId: 'PULSE-20270419-0800', source: 'PULSE', cut: '08:00 ET · 2027-04-19', wires: '85', total: '$4,318,250.00', file: '—', status: ['CLOSED', 'wait'] };
+const WIRE2 = ['gw', 'payx', 'onepay', 'sweeper', 'tx', 'batch', 'api', 'status', 'sched', 'cutq', 'builder', 'turing', 'out', 'efg', 'retq', 'inb', 'opfapi'];
+const SCENARIOS = [
+  { id: 'today', title: 'Today', blurb: 'How a channel file reaches OPF today. MTA, the Discover mainframe application, sits in the middle and builds the file for FIS.',
+    live: ['mta'], off: WIRE2, sub: { mta: 'builds the file for OPF' }, cap: 'not used on this route',
+    empty: 'Wire II is not on this route. MTA holds the wires and builds the file.', steps: [
+    { t: 'A channel sends its file', x: 'A source channel sends its file of wires. DFTP carries it to MTA.', net: 'File transfer retries on its own. A file that does not arrive is followed up by hand, as today.', moves: [m('t1', 'channel file'), m('t2', 'channel file')] },
+    { t: 'MTA builds one flat file', x: 'MTA validates the wires, picks the settlement account and builds one flat file: a header, one detail record per wire, and a trailer with counts and totals.', net: 'The counts and totals in the trailer let FIS check that the file is complete.', moves: [], focus: ['mta'] },
+    { t: 'DFTP carries it to FIS', x: 'MTA hands the flat file to DFTP. DFTP forwards it to FIS.', net: 'File transfer retries on its own.', moves: [m('t3', 'flat file'), m('o3', 'flat file')] },
+    { t: 'FIS checks, converts, screens and settles', x: 'FIS checks the MD5 hash and the control sum, and the batch adapter converts each record to pain.001 v9. Sanctions (OFAC) screening is the last check in OPF before the bank. An alert holds the wire in OPF until compliance decides.', net: 'The hash and the control sum catch a damaged or incomplete file. A wire with a sanctions alert waits in OPF until the decision comes back from Compliance Link. A released wire may need its value date repaired.', moves: [m('f1', 'records'), m('f2', 'pain.001 v9'), m('k1', 'each wire'), m('k2', 'clear', 'good')] },
+    { t: 'An acknowledgement goes back to MTA', x: 'FIS returns an acknowledgement. It travels back through DFTP to MTA.', net: 'A missing acknowledgement is followed up with FIS.', moves: [m('r1', 'acknowledgement', 'net'), m('t2', 'acknowledgement', 'net')], close: 'MTA must be off Discover infrastructure by 17 May 2027.' },
+  ] },
+  { id: 'api', title: 'Plan of record: API', blurb: 'The route in the plan. PayX calls Wire II, and Wire II sends one request per wire to the FIS OPF API. No file and no MTA.',
+    live: ['opfapi'], off: ['batch', 'sched', 'cutq', 'builder', 'out', 'efg', 'dftp', 'land', 'adapter', 'retq', 'inb', 'mta', 'status', 'sanc'], gone: ['sanc'], sub: { opfapi: 'one request per wire', payx: 'screens with Bridger, then calls Wire II', sanc: 'removed by an FIS code drop' }, cap: 'no batches on this route',
+    empty: 'There is no batch on this route. Each wire goes to FIS on its own.', steps: [
+    { t: 'PayX calls Wire II', x: 'PayX screens each wire with Bridger before it calls POST /wires on the Wire II API. One call per wire. The screening in OPF is removed by an FIS code drop.', net: 'If PayX gets no 202 it calls again. The wire is still stored once.', moves: [m('e3', 'POST /wires')] },
+    { t: 'Wire II stores the wire', x: 'The API stores the wire and answers 202. From here Wire II owns it.', net: 'The API answers 202 only after the row is written. Accepted means stored.', moves: [m('e4', 'store'), m('e3', '202', 'good', true)] },
+    { t: 'One request per wire to the FIS OPF API', x: 'Wire II sends each wire to the FIS OPF API as its own request, in the background.', net: 'A failed call is tried again with the same request and the same key. A circuit breaker holds the wires back while FIS is down.', moves: [m('p1', 'one wire')] },
+    { t: 'The answer goes to PayX', x: 'FIS answers for that one wire, and Wire II tells PayX the final status.', net: 'If the final status is late, PayX asks again.', moves: [m('p1', 'accepted', 'good', true), m('e3', 'final status', 'good', true)], close: 'Needs two FIS code drops, in February and March 2027. End-to-end testing is planned from 1 March 2027.' },
+  ] },
+  { id: 'file', title: 'Contingency: a network file', blurb: 'The main case. Pulse sends 90 wires on business date 2027-04-19. When the 08:00 ET cut runs, 85 have reached Wire II and 5 are still in PayX.',
+    cap: 'PULSE · business date 2027-04-19', steps: [
+    { t: 'A channel sends its file', x: 'Pulse sends its file as it does today. The gateway turns it into 90 single wires and passes each one to PayX. Nothing changes here.', net: 'Unchanged from today. The gateway and PayX keep their own checks and retries.', moves: [m('e1', 'file, 90 wires'), m('e2', '90 single wires')], cnt: [0, 0, 0] },
+    { t: 'PayX calls Wire II, one call per wire', x: 'PayX does not run sanctions (OFAC) screening on this route (proposed); OPF screens, as today. PayX calls POST /wires for each wire. The API stores it with its source and business date and answers 202. By 08:00 ET, 85 wires have arrived and 5 are still in PayX.', net: 'The API answers 202 only after the row is written. If PayX gets no 202 it calls again, and the wire is still stored once.', moves: [m('e3', 'POST /wires'), m('e4', 'store, RECEIVED'), m('e3', '202', 'good', true)], cnt: [85, 0, 0], chips: { tx: ['85 RECEIVED', 'wait'], payx: ['5 still here', 'wait'] } },
+    { t: '08:00 ET: the cut for Pulse', x: 'At the cut time of a source, the schedule puts one message on the cut queue: source, business date, cut. The File Builder takes it.', net: 'A message that fails comes back from the queue. The Sweeper raises an alarm if a cut did not run.', moves: [m('c1', 'cut 08:00'), m('c2', 'cut 08:00')] },
+    { t: 'The batch closes with 85 wires', x: 'The File Builder asks the API to close the batch. The API moves every RECEIVED wire of Pulse into one batch and returns the batch id, the count and the total. Nobody waits for the 5 missing wires.', net: 'Each wire moves with a conditional write, so it is in exactly one file, even if the cut message arrives twice.', moves: [m('c3', 'close the batch'), m('e5', 'batch CLOSED'), m('e4', '85 BATCHED')], rec: B0800, cnt: [0, 85, 0], chips: { tx: ['85 BATCHED', 'go'], batch: ['CLOSED', 'wait'] } },
+    { t: 'Account numbers from Turing', x: 'The File Builder reads the wires of the batch from the API in pages of 100 and checks the count. Then it gets the account numbers from Turing. They are used only while the file is built.', net: 'If Turing does not answer, the cut message comes back and the build is tried again. Nothing has left Wire II yet.', moves: [m('c4', '85 tokens'), m('c4', 'account numbers', 'good', true)] },
+    { t: 'The file is written', x: 'One detail record per wire, a header, and a trailer with the count and the total of the 85. The file gets an MD5 hash, is PGP-encrypted and signed, and goes to the Outbound bucket as PULSE.WIRES.20270419.0800 (name to be confirmed).', net: 'The batch row keeps the file name, count, total and hash. The file is encrypted before it is stored.', moves: [m('c5', 'file, 85 wires'), m('c3', 'batch WRITTEN')], rec: { file: 'PULSE.WIRES.20270419.0800', status: ['WRITTEN', 'go'] }, chips: { batch: ['WRITTEN', 'go'] } },
+    { t: 'EFG and DFTP carry it to FIS', x: 'EFG picks the file up and delivers it to DFTP. DFTP forwards it to FIS over the route MTA uses today, so FIS sees a sender it knows.', net: 'File transfer retries on its own. A file that never arrives shows up as a batch without an acknowledgement, and the Sweeper raises an alarm.', moves: [m('o1', 'file'), m('o2', 'file'), m('o3', 'file')], rec: { status: ['DELIVERED', 'go'] }, chips: { batch: ['DELIVERED', 'go'] } },
+    { t: 'FIS checks, converts, screens and settles', x: 'FIS checks the hash and the control sum, the batch adapter converts each record to pain.001 v9, and OPF settles. No FIS code change. Sanctions (OFAC) screening runs in OPF on each wire, as today. An alert holds that wire in OPF; the file is acknowledged all the same, so Wire II will show the wire as sent and the hold is seen on the OPF work list.', net: 'The hash and the control sum catch a damaged or incomplete file. A sanctions alert holds only that wire in OPF. The file is acknowledged all the same, so Wire II will show the wire as sent and the hold is seen on the OPF work list.', moves: [m('f1', '85 records'), m('f2', 'pain.001 v9'), m('k1', 'each wire'), m('k2', 'clear', 'good')] },
+    { t: 'The acknowledgement comes back', x: 'The acknowledgement file takes the way back: FIS, DFTP, EFG, the Inbound bucket. The return queue tells the File Builder.', net: 'If nothing comes back in time, the Sweeper raises an alarm. The scenario "No acknowledgement" shows what follows.', moves: [m('r1', 'ack file', 'net'), m('r2', 'ack file', 'net'), m('r3', 'ack file', 'net'), m('r4', 'file arrived', 'net')] },
+    { t: 'Recorded, and PayX is told', x: 'The File Builder records the acknowledgement through the API. The batch is ACKNOWLEDGED and its 85 wires are SENT. Then it reports each wire to the PayX status API.', net: 'A wire is marked as reported only after PayX has taken its status, so a missed report is tried again.', moves: [m('r5', 'ack file', 'net'), m('c3', 'acknowledged', 'good'), m('e4', '85 SENT', 'good'), m('s1', 'SENT, 85 wires', 'good')], rec: { status: ['ACKNOWLEDGED', 'ok'] }, cnt: [0, 0, 85], chips: { tx: ['85 SENT', 'ok'], batch: ['ACKNOWLEDGED', 'ok'] } },
+    { t: 'The 5 late wires go out at 08:30', x: 'The 5 wires that were still in PayX arrive after the cut. They are not lost and nobody waited for them. The 08:30 cut puts them in a second file of 5.', net: 'This needs FIS to take more than one file per source per day. That is an open question.', moves: [m('e3', '5 late wires'), m('c2', 'cut 08:30'), m('c5', 'file, 5 wires')], rec: { batchId: 'PULSE-20270419-0830', cut: '08:30 ET · 2027-04-19', wires: '5', total: '$236,400.00', file: 'PULSE.WIRES.20270419.0830', status: ['WRITTEN', 'go'] }, cnt: [0, 5, 85], chips: { tx: ['5 BATCHED', 'go'], batch: ['WRITTEN', 'go'], payx: null }, close: 'Depends on FIS taking more than one file per source per day. Open question.' },
+  ] },
+  { id: 'manual', title: 'A manual wire', blurb: 'A wire keyed by a person, sent as its own small file. Only needed if screening moves to PayX. With screening in OPF (proposed), manual wires stay keyed in OPF as today and this file is not built.',
+    cap: 'MANUAL · business date 2027-04-19', caution: 'Only needed if screening moves to PayX. With screening in OPF (proposed), manual wires stay keyed in OPF as today and this file is not built.', steps: [
+    { t: 'A wire is keyed in OnePay', x: 'A person keys one wire in OnePay at 10:07 ET. OnePay passes it to PayX.', net: 'Manual wires are keyed here only if screening moves to PayX. Otherwise they stay keyed in OPF as today.', moves: [m('eo', 'manual wire')], cnt: [0, 0, 0] },
+    { t: 'PayX screens it', x: 'PayX screens the wire and routes it. This is the case where screening has moved to PayX.', net: 'This step exists only if screening moves to PayX. With screening in OPF, manual wires stay keyed in OPF.', moves: [], focus: ['payx'] },
+    { t: 'Wire II stores it under MANUAL', x: 'PayX calls POST /wires. The API stores the wire under the source MANUAL, status RECEIVED, and answers 202.', net: 'Same rule as for any wire: 202 only after the row is written.', moves: [m('e3', 'POST /wires'), m('e4', 'store, MANUAL'), m('e3', '202', 'good', true)], cnt: [1, 0, 0], chips: { tx: ['1 RECEIVED', 'wait'] } },
+    { t: 'A cut every 15 minutes builds a small file', x: 'The source MANUAL has a cut every 15 minutes. At 10:15 ET the File Builder closes a batch of one wire and writes a small file.', net: 'Same rules as any batch: one wire, exactly one file. A manual wire waits 15 minutes at most for its cut.', moves: [m('c1', 'cut 10:15'), m('c2', 'cut 10:15'), m('c3', 'close the batch'), m('c5', 'file, 1 wire')], rec: { batchId: 'MANUAL-20270419-1015', source: 'MANUAL', cut: '10:15 ET · every 15 min', wires: '1', total: '$48,500.00', file: 'MANUAL.WIRES.20270419.1015', status: ['WRITTEN', 'go'] }, cnt: [0, 1, 0], chips: { tx: ['1 BATCHED', 'go'], batch: ['WRITTEN', 'go'] } },
+    { t: 'FIS processes it with a new file pattern', x: 'The file takes the same way out through EFG and DFTP. FIS processes it with a file pattern set up for manual wires.', net: 'FIS has no file pattern for manual wires today, and the flat record may not carry all a manual wire needs. Both must be settled first.', moves: [m('o1', 'file'), m('o2', 'file'), m('o3', 'file'), m('f1', '1 record')], rec: { status: ['DELIVERED', 'go'] }, chips: { batch: ['DELIVERED', 'go'] } },
+  ] },
+  { id: 'noack', title: 'No acknowledgement', blurb: 'The 08:00 file of Pulse was delivered, and nothing comes back. Nothing is rebuilt or sent again automatically.',
+    cap: 'PULSE · business date 2027-04-19', steps: [
+    { t: 'The file is delivered', x: 'The 08:00 file of Pulse, 85 wires, leaves through EFG and DFTP and reaches FIS.', net: 'The batch row holds the file name, count, total and hash, so the file can be traced.', moves: [m('o1', 'file'), m('o2', 'file'), m('o3', 'file')], rec: Object.assign({}, B0800, { file: 'PULSE.WIRES.20270419.0800', status: ['DELIVERED', 'go'] }), cnt: [0, 85, 0], chips: { tx: ['85 BATCHED', 'go'], batch: ['DELIVERED', 'go'] } },
+    { t: '20 minutes, no acknowledgement', x: 'Nothing has come back after 20 minutes. The batch is still DELIVERED and its 85 wires are still BATCHED.', net: 'Nothing is lost. The wires and the batch stay as they are until an answer comes.', moves: [], focus: ['land', 'dftp', 'efg', 'inb', 'batch'], chips: { inb: ['nothing yet', 'wait'] } },
+    { t: 'The Sweeper raises an alarm', x: 'The Sweeper sees a batch that was not acknowledged in time and raises an alarm. It changes nothing by itself.', net: 'A person decides what happens next. Nothing is rebuilt automatically.', moves: [m('d2', 'batch overdue', 'net')], chips: { sweeper: ['ALARM', 'bad'] } },
+    { t: 'The operator checks with FIS', x: 'Either the acknowledgement arrives after all, or the operator sends the same file again under the same name. The wires stay BATCHED until then.', net: 'The same file under the same name lets FIS recognise a duplicate. How FIS detects a file sent twice is still to be confirmed.', moves: [m('o1', 'same file again'), m('o2', 'same file again'), m('o3', 'same file again')], close: 'Wires stay BATCHED until the acknowledgement arrives. Nothing is rebuilt automatically.' },
+  ] },
+];
+/* ---------- the calls of each step: who to whom, the call, the result ---------- */
+const k = (who, call, res, plain) => ({ who, call, res: res || '', plain: !!plain });
+const FT = 'file transfer, no API call', K_DELIVERED = k('File Builder → Wire II API', 'PUT /internal/batches/{batchId}', '`{ status: "DELIVERED" }` · how delivery is confirmed is to be agreed with the file gateway');
+const K_POST = k('PayX → Wire II API', 'POST /wires', '→ `202 Accepted`');
+const CALLS = {
+  'today-1': [k('Source channels → DFTP → MTA', 'file transfer', 'no call of ours', true)],
+  'today-2': [k('MTA', 'inside MTA', 'no call of ours', true)],
+  'today-3': [k('MTA → DFTP → FIS file landing', 'file transfer', 'no call of ours', true)],
+  'today-4': [k('FIS file landing → Batch adapter → OPF', 'inside FIS', 'no call of ours', true), k('OPF → FSIS → Compliance Link', 'sanctions (OFAC) screening', 'inside FIS and Discover, as today', true)],
+  'today-5': [k('FIS → DFTP → MTA', 'file transfer', 'the acknowledgement · no call of ours', true)],
+  'api-1': [K_POST],
+  'api-2': [k('Wire II API → Transactions', 'DynamoDB PutItem', 'condition: the wire does not exist yet'), k('Wire II API → PayX', '202 Accepted', 'the answer to `POST /wires`')],
+  'api-3': [k('Wire II → FIS OPF API', 'one POST per wire, pain.001.001.11 as JSON', 'the FIS contract sets the path', true)],
+  'api-4': [k('FIS OPF API → Wire II', 'accepted or rejected, per wire', 'the answer to that one POST', true), k('Wire II → PayX', 'status back to PayX', 'one call per wire with the final status', true)],
+  'file-1': [k('Source channels → Payment network gateway', FT, 'the channel file, as today', true), k('Payment network gateway → external payments API', 'External payments API · one request per wire', 'not a Wire II API, so no path is shown', true)],
+  'file-2': [K_POST, k('Wire II API → Transactions', 'DynamoDB PutItem', 'condition: the wire does not exist yet · status RECEIVED')],
+  'file-3': [k('Cut schedule → Cut queue', 'SQS SendMessage', '`{ source: "PULSE", businessDate: "2027-04-19", cutId: "PULSE-20270419-0800" }`'), k('Cut queue → File Builder', 'SQS ReceiveMessage', 'long poll · one message, one file')],
+  'file-4': [k('File Builder → Wire II API', 'POST /internal/batches', 'body: source, businessDate, cutId → `201 { batchId, wireCount: 85, totalAmount }` · same cutId again returns the same batch'), k('Wire II API → Transactions', 'DynamoDB Query, then UpdateItem per wire', 'Query by source and status · condition: status is still RECEIVED · RECEIVED → BATCHED'), k('Wire II API → Batches', 'DynamoDB PutItem', 'condition: the batch does not exist yet · status CLOSED')],
+  'file-5': [k('File Builder → Wire II API', 'GET /internal/batches/{batchId}/wires?limit=100&cursor=…', '→ `200 { wires[], nextCursor }` · repeated until no cursor · count checked against wireCount'), k('File Builder → Turing', 'Turing detokenize', 'account tokens in, account numbers out', true)],
+  'file-6': [k('File Builder → Outbound files', 'S3 PutObject', 'SSE-KMS · PGP-encrypted and signed file'), k('File Builder → Wire II API', 'PUT /internal/batches/{batchId}', '`{ status: "WRITTEN", fileName, wireCount, totalAmount, md5 }`')],
+  'file-7': [k('Outbound files → EFG → DFTP → FIS', FT, 'protocol and pick-up to be confirmed', true), K_DELIVERED],
+  'file-8': [k('FIS file landing → Batch adapter → OPF', 'inside FIS, no call of ours', 'MD5 check, control-sum check, conversion, settlement', true), k('OPF → FSIS → Compliance Link', 'sanctions (OFAC) screening', 'as today', true)],
+  'file-9': [k('FIS → DFTP → EFG → Inbound files', FT, 'the acknowledgement file', true), k('Inbound files → Return queue', 'S3 event ObjectCreated → SQS', 'one message per file that arrives')],
+  'file-10': [k('Return queue → File Builder', 'SQS ReceiveMessage', 'one message, one returned file'), k('File Builder → Wire II API', 'PUT /internal/batches/{batchId}/acknowledgement', '`{ result: "ACCEPTED", fileName, receivedAt }` · batch ACKNOWLEDGED, its wires SENT'), k('File Builder → PayX status API', 'one call per wire: the message PayX sent, plus the rail status', 'the contract is the one PayX sets, so no path is shown', true), k('File Builder → Wire II API', 'PATCH /internal/wires/{uetr}', '`{ reported: true }`')],
+  'file-11': [k('PayX → Wire II API', 'POST /wires', '5 calls, each → `202 Accepted`'), k('Cut schedule → Cut queue → File Builder', 'the 08:30 cut repeats the same calls', 'cutId `PULSE-20270419-0830`', true), k('File Builder → Wire II API', 'POST /internal/batches', '→ `201 { batchId, wireCount: 5, totalAmount }`')],
+  'manual-1': [k('OnePay → PayX', 'inside the payment platform', 'no call of ours', true)],
+  'manual-2': [k('PayX', 'screening inside PayX', 'no call of ours', true)],
+  'manual-3': [K_POST, k('Wire II API → Transactions', 'DynamoDB PutItem', 'condition: the wire does not exist yet · source MANUAL · status RECEIVED')],
+  'manual-4': [k('Cut schedule → Cut queue', 'SQS SendMessage', '`{ source: "MANUAL", businessDate: "2027-04-19", cutId: "MANUAL-20270419-1015" }`'), k('File Builder → Wire II API', 'POST /internal/batches', '→ `201 { batchId, wireCount: 1, totalAmount }`'), k('File Builder → Outbound files', 'S3 PutObject', 'SSE-KMS · PGP-encrypted and signed file'), k('File Builder → Wire II API', 'PUT /internal/batches/{batchId}', '`{ status: "WRITTEN", fileName, wireCount, totalAmount, md5 }`')],
+  'manual-5': [k('Outbound files → EFG → DFTP → FIS', FT, 'protocol and pick-up to be confirmed', true), k('FIS file landing → Batch adapter', 'inside FIS, no call of ours', 'needs the file pattern for manual wires', true)],
+  'noack-1': [k('Outbound files → EFG → DFTP → FIS', FT, 'protocol and pick-up to be confirmed', true), K_DELIVERED],
+  'noack-2': [k('FIS → Inbound files', 'no file, no call', 'the batch stays DELIVERED', true)],
+  'noack-3': [k('Sweeper → Batches', 'DynamoDB Query', 'batches WRITTEN or DELIVERED for more than 20 minutes'), k('Sweeper → Alarms', 'CloudWatch alarm', 'tells the operator; changes nothing', true)],
+  'noack-4': [k('Operator → Wire II API', 'POST /internal/batches/{batchId}/resends', 'same file, same name, same hash')],
+};
+const TECH = {
+  chan: 'Fixed-width files, as today.',
+  gw: 'Turns a channel file into single wires and calls the external payments API.',
+  payx: 'Capital One payment platform. It processes each wire in stages and calls Wire II once per wire.',
+  onepay: 'The Capital One screen for manual wires.',
+  sweeper: 'AWS Lambda on an EventBridge schedule. Read-only on the two tables. Raises CloudWatch alarms.',
+  tx: 'DynamoDB global table, one item per wire, conditional writes. One index by source and status, and one by batch id.',
+  batch: 'DynamoDB global table, one item per file, key such as PULSE-20270419-0800, conditional writes.',
+  api: 'Java 21, Spring Boot, on ECS Fargate. AWS SDK v2 for DynamoDB. The only component that reads or writes the two tables.',
+  status: 'The PayX API for the final status of a wire.',
+  sched: 'Amazon EventBridge Scheduler, one cron schedule per source and cut time, in Eastern time.',
+  cutq: 'Amazon SQS standard queue with a dead-letter queue. The visibility timeout is longer than one build.',
+  builder: 'Java 21, Spring Boot, ECS Fargate worker with an SQS listener. No database. Not Spring Batch: the largest file is about 400 wires. Mapping library bank-wire-object-mapper (MapStruct) with a fixed-width writer, Bouncy Castle for PGP, AWS SDK v2 for S3 and SQS. Proposed.',
+  turing: 'Capital One tokenization service, called over HTTPS with a service identity.',
+  mta: 'Discover mainframe application (COBOL copybooks). Retired.',
+  out: 'Amazon S3, SSE-KMS, versioning, short retention.',
+  efg: 'Capital One managed file transfer. Route and protocol to be confirmed.',
+  dftp: 'Discover managed file transfer. It forwards on the route MTA uses today. Files are PGP-encrypted.',
+  land: 'FIS SFTP landing with an MD5 hash check.',
+  adapter: 'FIS component. Control-sum check, converts each flat record to pain.001.001.09 and hands it to OPF over MQ.',
+  opf: 'FIS Open Payment Framework, hosted by FIS.',
+  sanc: 'FIS FSIS with the Acuity adapter. A synchronous call to Compliance Link. The decision on an alert comes back by a callback.',
+  opfapi: 'FIS REST API, pain.001.001.11 as JSON. Plan of record.',
+  retq: 'Amazon SQS standard queue with a dead-letter queue. The visibility timeout is longer than one build.',
+  inb: 'Amazon S3, SSE-KMS, versioning, short retention.',
+};
+const VIEWS = [['estimate', 'Estimate'], ['risks', 'Risks and questions']];
+/* data:end */
+
+const NS = 'http://www.w3.org/2000/svg';
+const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ICONS = {
+  svc: '<path class="glyph" d="M7 5 3 10l4 5M13 5l4 5-4 5"/>',
+  table: '<rect class="glyph" x="3" y="4" width="14" height="12" rx="2"/><path class="glyph" d="M3 8.5h14M3 12h14M8 8.5V16"/>',
+  queue: '<path class="glyph" d="M3 5.5h9M3 10h9M3 14.5h9M14.5 7.5 17 10l-2.5 2.5"/>',
+  clock: '<circle class="glyph" cx="10" cy="10" r="6.5"/><path class="glyph" d="M10 6.5V10l2.6 1.8"/>',
+  lambda: '<text class="glyph-t" x="10" y="16.5" text-anchor="middle">λ</text>',
+  pipe: '<path class="glyph" d="M3 7h12M12 4l3 3-3 3M17 13H5M8 10l-3 3 3 3"/>',
+  bank: '<path class="glyph" d="M3 8 10 4l7 4M4.5 8.5v6M8 8.5v6M12 8.5v6M15.5 8.5v6M3 16h14"/>',
+  shield: '<path class="glyph" d="M10 3.5 16 6v4.2c0 3.2-2.4 5.4-6 6.3-3.6-.9-6-3.1-6-6.3V6z"/><path class="glyph" d="m7.6 10 1.7 1.7 3.2-3.4"/>',
+  file: '<path class="glyph" d="M5.5 3.5h6l3 3v10h-9zM11.5 3.5v3h3M8 10.5h4M8 13.5h4"/>',
+  split: '<path class="glyph" d="M3 10h5M8 10c3 0 3-4.5 6-4.5h3M8 10c3 0 3 4.5 6 4.5h3M8 10h9"/>',
+  key: '<rect class="glyph" x="3" y="5" width="14" height="10" rx="2"/><path class="glyph" d="M6 8.5h.01M9 8.5h.01M12 8.5h.01M6.5 12h7"/>',
+  bucket: '<path class="glyph" d="M4 5.5h12l-1.5 10.5h-9z"/><ellipse class="glyph" cx="10" cy="5.5" rx="6" ry="1.8"/>',
+  build: '<path class="glyph" d="M4 16V7l4-3 4 3v9M12 10l4 2v4M3 16h14M7 9.5h2M7 12.5h2"/>',
+  main: '<rect class="glyph" x="4" y="3.5" width="12" height="13" rx="1.5"/><path class="glyph" d="M7 7h6M7 10h6M7 13h2"/>',
+};
+const el = (name, attrs, parent) => { const n = document.createElementNS(NS, name); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; };
+function corner(p, c, q, r) {
+  const d1 = Math.hypot(c[0] - p[0], c[1] - p[1]), d2 = Math.hypot(q[0] - c[0], q[1] - c[1]), rr = Math.min(r, d1 / 2, d2 / 2);
+  return [c[0] - (c[0] - p[0]) / d1 * rr, c[1] - (c[1] - p[1]) / d1 * rr, c[0] + (q[0] - c[0]) / d2 * rr, c[1] + (q[1] - c[1]) / d2 * rr];
+}
+function rounded(pts, r) {
+  let d = 'M' + pts[0][0] + ' ' + pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    const [x, y] = pts[i];
+    if (i === pts.length - 1) { d += ' L' + x + ' ' + y; break; }
+    const k = corner(pts[i - 1], pts[i], pts[i + 1], r);
+    d += ' L' + k[0] + ' ' + k[1] + ' Q' + x + ' ' + y + ' ' + k[2] + ' ' + k[3];
+  }
+  return d;
+}
+function closed(pts, r) {
+  let d = '';
+  for (let i = 0; i < pts.length; i++) {
+    const c = pts[i], k = corner(pts[(i + pts.length - 1) % pts.length], c, pts[(i + 1) % pts.length], r);
+    d += (i ? ' L' : 'M') + k[0] + ' ' + k[1] + ' Q' + c[0] + ' ' + c[1] + ' ' + k[2] + ' ' + k[3];
+  }
+  return d + ' Z';
+}
+const svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img' });
+document.getElementById('stage').appendChild(svg);
+svg.innerHTML = '<defs>' +
+  '<pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle class="grid" cx="2" cy="2" r="1"/></pattern>' +
+  '<filter id="lift" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="var(--shadow)"/></filter>' +
+  '<marker id="ar" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M1 1 7 4 1 7" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>' +
+  '<marker id="arn" markerWidth="8" markerHeight="8" refX="6.5" refY="4" orient="auto"><path d="M1 1 7 4 1 7" fill="none" stroke="var(--net)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>' +
+  '</defs><rect width="' + W + '" height="' + H + '" fill="url(#dots)"/>';
+const gBack = el('g', {}, svg), gEdges = el('g', {}, svg), gNodes = el('g', {}, svg), gOver = el('g', {}, svg), gPkt = el('g', {}, svg);
+gOver.setAttribute('pointer-events', 'none'); gPkt.setAttribute('pointer-events', 'none');
+const gHit = el('g', {}); svg.insertBefore(gHit, gNodes);
+
+// zones
+const zt = (x, y, s) => { el('text', { class: 'rtag', x, y }, gBack).textContent = s; };
+el('rect', { class: 'region', x: 2, y: 12, width: 194, height: 102, rx: 16 }, gBack); zt(14, 30, 'Discover');
+el('path', { class: 'region', d: closed([[204, 12], [888, 12], [888, 702], [36, 702], [36, 124], [204, 124]], 16) }, gBack); zt(218, 30, 'Capital One');
+el('rect', { class: 'band', x: 44, y: 140, width: 628, height: 550, rx: 16 }, gBack); zt(58, 160, 'Wire II on AWS');
+el('rect', { class: 'region', x: 908, y: 350, width: 196, height: 104, rx: 16 }, gBack); zt(920, 369, 'Discover');
+el('rect', { class: 'region', x: 908, y: 484, width: 196, height: 118, rx: 16 }, gBack); zt(920, 579, 'Discover'); zt(920, 594, 'file transfer');
+el('rect', { class: 'region', x: 1124, y: 12, width: 196, height: 558, rx: 16 }, gBack); zt(1136, 30, 'FIS');
+// legend
+el('path', { class: 'edge', d: 'M912 42H954', 'marker-end': 'url(#ar)' }, gBack);
+el('text', { class: 'sub', x: 964, y: 46, style: 'font-size:12.5px;fill:var(--muted)' }, gBack).textContent = 'the way out';
+el('path', { class: 'edge dashed', d: 'M912 66H954', 'marker-end': 'url(#arn)' }, gBack);
+el('text', { class: 'sub', x: 964, y: 70, style: 'font-size:12.5px;fill:var(--muted)' }, gBack).textContent = 'the way back, checks';
+el('text', { class: 'sub', x: 912, y: 94, style: 'font-size:12px;fill:var(--muted)' }, gBack).textContent = 'hover a box or a line for details';
+
+const edgeEls = {}, nodeEls = {}, nodeBy = {};
+for (const e of EDGES) {
+  const d = rounded(e.pts, 12);
+  const base = el('path', { class: 'edge' + (e.dashed ? ' dashed' : ''), d, 'marker-end': e.dashed ? 'url(#arn)' : 'url(#ar)' }, gEdges);
+  const live = el('path', { class: 'live', d }, gEdges);
+  edgeEls[e.id] = { base, live, def: e };
+}
+function fitText(g, cls, txt, x, y, room) {
+  const t = el('text', { class: cls, x, y }, g); t.textContent = txt;
+  // never let a name run over the edge of its box, whatever font the browser picks
+  if (t.getComputedTextLength() > room) { t.setAttribute('textLength', room); t.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
+  return t;
+}
+function wrapTwo(g, txt, room) {
+  const probe = el('text', { class: 'sub', x: 0, y: -50 }, g), words = txt.split(' '), lines = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? cur + ' ' + w : w; probe.textContent = next;
+    if (cur && lines.length < 1 && probe.getComputedTextLength() > room) { lines.push(cur); cur = w; } else cur = next;
+  }
+  lines.push(cur); probe.remove(); return lines;
+}
+function layoutNode(n, sub) {
+  const g = nodeEls[n.id].g; g.querySelectorAll('text.lbl, text.sub').forEach((t) => t.remove());
+  const room = n.w - 46 - 8, lines = sub ? wrapTwo(g, sub, room) : [], total = 18 + 14 * lines.length, top = n.y + (n.h - total) / 2;
+  fitText(g, 'lbl', n.label, n.x + 46, top + 14, room);
+  lines.forEach((s, k) => fitText(g, 'sub', s, n.x + 46, top + 30 + 14 * k, room));
+  nodeEls[n.id].sub = sub;
+}
+for (const n of NODES) {
+  nodeBy[n.id] = n;
+  const g = el('g', { class: 'node', 'data-id': n.id }, gNodes);
+  el('rect', { class: 'card', x: n.x, y: n.y, width: n.w, height: n.h, rx: 13 }, g);
+  const ty = n.y + n.h / 2 - 14;
+  el('rect', { class: 'tile', x: n.x + 10, y: ty, width: 28, height: 28, rx: 8, fill: 'var(--' + n.role + ')' }, g);
+  const ig = el('g', { transform: 'translate(' + (n.x + 14) + ' ' + (ty + 4) + ')', stroke: 'var(--' + n.role + ')', fill: 'var(--' + n.role + ')' }, g);
+  ig.innerHTML = ICONS[n.icon];
+  ig.querySelectorAll('text').forEach((t) => t.setAttribute('style', 'fill:var(--' + n.role + ')'));
+  const chip = el('g', { class: 'chip', style: 'display:none' }, gOver);
+  el('rect', { height: 18, rx: 9 }, chip); el('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central' }, chip);
+  nodeEls[n.id] = { g, chip, sub: null };
+  layoutNode(n, n.sub);
+}
+const flagFO = el('foreignObject', { x: 904, y: 146, width: 206, height: 198, style: 'display:none' }, gOver);
+const flagBox = document.createElement('div'); flagBox.className = 'flagbox';
+flagBox.innerHTML = '<div class="eyebrow" id="flag-title"></div><div id="flag-text"></div>'; flagFO.appendChild(flagBox);
+
+const tipEl = document.getElementById('tip');
+function showTip(html, x, y) {
+  tipEl.innerHTML = html; tipEl.classList.add('on');
+  const r = tipEl.getBoundingClientRect();
+  let lx = x + 16, ly = y + 18;
+  if (lx + r.width > window.innerWidth - 8) lx = x - r.width - 16;
+  if (ly + r.height > window.innerHeight - 8) ly = y - r.height - 14;
+  tipEl.style.left = Math.max(8, lx) + 'px'; tipEl.style.top = Math.max(8, ly) + 'px';
+}
+function showTipAt(html, box) {
+  tipEl.innerHTML = html; tipEl.classList.add('on');
+  const r = tipEl.getBoundingClientRect();
+  let lx = box.left, ly = box.bottom + 10;
+  if (ly + r.height > window.innerHeight - 8) ly = box.top - r.height - 10;
+  if (ly < 8) { ly = Math.max(8, box.top); lx = box.right + 12; }
+  if (lx + r.width > window.innerWidth - 8) lx = Math.max(8, box.left - r.width - 12);
+  tipEl.style.left = lx + 'px'; tipEl.style.top = ly + 'px';
+}
+function hideTip() { tipEl.classList.remove('on'); svg.querySelectorAll('.peek').forEach((n) => n.classList.remove('peek')); }
+function nodeTip(id) { const n = nodeBy[id], i = INFO[id]; return '<div class="k">' + i[0] + '</div><div class="h">' + n.label + '</div><p>' + i[1] + '</p>' + (i[2] ? '<div class="s">' + i[2] + '</div>' : '') + '<div class="t">Tech: ' + TECH[id] + '</div>'; }
+function wireTip(id) { const d = edgeEls[id].def; return '<div class="k">' + WIRE[id][0] + '</div><div class="h">' + nodeBy[d.a].label + ' → ' + nodeBy[d.b].label + '</div><p>' + WIRE[id][1] + '</p>'; }
+function peekNode(id) { nodeEls[id].g.classList.add('peek'); for (const e in edgeEls) { const d = edgeEls[e].def; if (d.a === id || d.b === id) edgeEls[e].base.classList.add('peek'); } }
+function peekWire(id) { const d = edgeEls[id].def; edgeEls[id].base.classList.add('peek'); nodeEls[d.a].g.classList.add('peek'); nodeEls[d.b].g.classList.add('peek'); }
+function centre(elm) { const r = elm.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }
+for (const id in nodeEls) {
+  const g = nodeEls[id].g; g.setAttribute('tabindex', '0'); g.setAttribute('aria-label', nodeBy[id].label + '. ' + INFO[id][1]);
+  const card = g.querySelector('.card');
+  g.addEventListener('mouseenter', () => { peekNode(id); showTipAt(nodeTip(id), card.getBoundingClientRect()); });
+  g.addEventListener('mouseleave', hideTip);
+  g.addEventListener('focus', () => { peekNode(id); showTipAt(nodeTip(id), card.getBoundingClientRect()); });
+  g.addEventListener('blur', hideTip);
+}
+for (const id in edgeEls) {
+  const h = el('path', { class: 'hit', d: edgeEls[id].base.getAttribute('d') }, gHit);
+  h.addEventListener('mouseenter', () => peekWire(id));
+  h.addEventListener('mousemove', (ev) => showTip(wireTip(id), ev.clientX, ev.clientY));
+  h.addEventListener('mouseleave', hideTip);
+}
+
+/* ---------- the side panel ---------- */
+const FIELDS = [['batchId', 'batchId'], ['source', 'source'], ['cut', 'cut'], ['wires', 'wires'], ['total', 'total amount'], ['file', 'file name'], ['status', 'status']];
+const FIELD_TIP = {
+  batchId: 'The key of the batch row: source, business date and cut. The same cut always gives the same batch.',
+  source: 'The source channel whose wires are in this file. One file holds the wires of one source only.',
+  cut: 'The cut time that closed this batch. Wires that arrive later go in the next cut.',
+  wires: 'How many wires are in the file. It is also the record count in the trailer.',
+  total: 'The sum of the wire amounts in the file. It goes in the trailer, and FIS checks it as the control sum. The figure here is an example.',
+  file: 'The name of the file in the Outbound bucket. The naming pattern shown here is a placeholder and is still to be confirmed.',
+  status: 'OPEN: wires are being moved in. CLOSED: the list is fixed. WRITTEN: the file is built and stored. DELIVERED: it has left for FIS. ACKNOWLEDGED: FIS confirmed it. REJECTED: FIS refused it.',
+};
+const RULES = 'Each wire is stored once and goes out in exactly one file. A file is built from what is stored. The Sweeper watches and raises alarms, and changes nothing by itself. Press Play or Next to walk through the steps.';
+const EMPTY = 'The batch row appears when a cut closes. One row per file.';
+
+/* ---------- state and rendering ---------- */
+let si = 0, idx = -1, playing = false, run = 0, speed = 1, shown = {}, shownC = {}, view = null;
+const $ = (id) => document.getElementById(id);
+const steps = () => SCENARIOS[si].steps;
+function stateAt(i) {
+  let rec = null, cnt = null, chips = {};
+  for (let k = 0; k <= i; k++) {
+    const s = steps()[k];
+    if (s.rec) rec = Object.assign({}, rec || {}, s.rec);
+    if (s.cnt) cnt = s.cnt;
+    if (s.chips) for (const id in s.chips) { if (s.chips[id]) chips[id] = s.chips[id]; else delete chips[id]; }
+  }
+  return { rec, cnt, chips };
+}
+function buildSeg() {
+  const seg = $('seg'); seg.innerHTML = '';
+  SCENARIOS.forEach((s, i) => {
+    const b = document.createElement('button'); b.textContent = s.title; b.setAttribute('aria-pressed', !view && i === si ? 'true' : 'false');
+    b.addEventListener('click', () => choose(i)); seg.appendChild(b);
+  });
+  const gap = document.createElement('span'); gap.className = 'gap'; seg.appendChild(gap);
+  VIEWS.forEach(([id, title]) => {
+    const b = document.createElement('button'); b.className = 'vw'; b.textContent = title; b.setAttribute('aria-pressed', view === id ? 'true' : 'false');
+    b.addEventListener('click', () => showView(id)); seg.appendChild(b);
+  });
+}
+function buildStops() {
+  const box = $('stops'); box.innerHTML = '';
+  steps().forEach((s, i) => {
+    if (i) { const l = document.createElement('span'); l.className = 'link'; box.appendChild(l); }
+    const b = document.createElement('button'); b.className = 'stop'; b.title = (i + 1) + '. ' + s.t;
+    b.setAttribute('aria-label', 'Step ' + (i + 1) + ': ' + s.t);
+    b.addEventListener('click', () => { pause(); idx = i; render(true); }); box.appendChild(b);
+  });
+}
+function syncView() {
+  $('main').hidden = !!view; $('dock').hidden = !!view;
+  VIEWS.forEach(([id]) => { $('view-' + id).hidden = view !== id; });
+}
+function showView(id) { pause(); hideTip(); run++; view = id; syncView(); buildSeg(); window.scrollTo(0, 0); }
+function choose(i) { pause(); view = null; si = i; idx = -1; shown = {}; shownC = {}; syncView(); buildSeg(); buildStops(); render(false); }
+function setChip(id, spec) {
+  const c = nodeEls[id].chip, n = nodeBy[id];
+  if (!spec) { c.style.display = 'none'; return; }
+  const w = spec[0].length * 6.5 + 16;
+  c.setAttribute('class', 'chip ' + spec[1]); c.style.display = '';
+  const r = c.querySelector('rect'), t = c.querySelector('text');
+  r.setAttribute('x', n.x + n.w - w - 8); r.setAttribute('y', n.y - 9); r.setAttribute('width', w);
+  t.setAttribute('x', n.x + n.w - w / 2 - 8); t.setAttribute('y', n.y); t.textContent = spec[0];
+}
+function flash(node) { node.classList.add('flash'); requestAnimationFrame(() => requestAnimationFrame(() => node.classList.remove('flash'))); }
+function drawRecord(rec) {
+  const body = $('ticket-body');
+  if (!rec) { $('bid').textContent = 'no batch yet'; body.innerHTML = '<div class="empty">' + (SCENARIOS[si].empty || EMPTY) + '</div>'; shown = {}; return; }
+  $('bid').textContent = 'Batches table · key ' + rec.batchId;
+  if (!body.querySelector('dl')) {
+    body.innerHTML = '<dl class="rows">' + FIELDS.map((f) => '<div class="row" tabindex="0"><dt>' + f[1] + '</dt><dd data-k="' + f[0] + '"></dd></div>').join('') + '</dl>'; shown = {};
+    body.querySelectorAll('.row').forEach((row, i) => {
+      const show = () => showTipAt('<div class="k">Field of the batch</div><div class="h">' + FIELDS[i][1] + '</div><p>' + FIELD_TIP[FIELDS[i][0]] + '</p>', row.getBoundingClientRect());
+      row.addEventListener('mouseenter', show); row.addEventListener('mouseleave', hideTip); row.addEventListener('focus', show); row.addEventListener('blur', hideTip);
+    });
+  }
+  FIELDS.forEach(([k]) => {
+    const v = rec[k], dd = body.querySelector('dd[data-k="' + k + '"]'), key = JSON.stringify(v);
+    if (shown[k] === key) return;
+    dd.innerHTML = Array.isArray(v) ? '<span class="pill ' + v[1] + '">' + v[0] + '</span>' : (v || '—');
+    if (shown[k] !== undefined) flash(dd);
+    shown[k] = key;
+  });
+}
+function drawCounts(cnt) {
+  $('cnt-cap').textContent = SCENARIOS[si].cap || 'by status';
+  ['c-r', 'c-b', 'c-s'].forEach((id, k) => {
+    const v = cnt ? String(cnt[k]) : '—', b = $(id);
+    if (shownC[id] === v) return;
+    b.textContent = v;
+    if (shownC[id] !== undefined && cnt) flash(b);
+    shownC[id] = v;
+  });
+}
+function drawCalls(list) {
+  const code = (s) => s.replace(/`([^`]*)`/g, '<code>$1</code>');
+  $('calls-body').innerHTML = list ? list.map((c) => '<div class="call"><div class="who">' + c.who + '</div><span class="what' + (c.plain ? ' plain' : '') + '">' + c.call + '</span>' + (c.res ? '<div class="res">' + code(c.res) + '</div>' : '') + '</div>').join('') : '<div class="empty" style="padding:12px 0 10px">Each step lists the calls it makes: who calls whom, the call, and what comes back.</div>';
+  $('calls-body').scrollTop = 0; fadeCalls();
+}
+function fadeCalls() { const b = $('calls-body'); b.parentNode.classList.toggle('more', b.scrollHeight - b.scrollTop - b.clientHeight > 4); }
+$('calls-body').addEventListener('scroll', fadeCalls); window.addEventListener('resize', fadeCalls);
+function drawFlag(sc, s) {
+  const text = sc.caution || (s && s.close);
+  if (!text) { flagFO.style.display = 'none'; return; }
+  flagFO.style.display = ''; flagBox.className = 'flagbox' + (sc.caution ? ' caution' : '');
+  $('flag-title').textContent = sc.caution ? 'Caution' : 'Keep in mind'; $('flag-text').textContent = text;
+}
+function moveText(mv) {
+  const d = edgeEls[mv.e].def, a = nodeBy[mv.rev ? d.b : d.a].label, b = nodeBy[mv.rev ? d.a : d.b].label;
+  return a + ' → ' + b + ' · <b>' + mv.label + '</b>';
+}
+function buildMoves(s, allDone) {
+  $('moves').innerHTML = s.moves.map((mv, i) => '<span class="mv' + (allDone ? ' done' + (mv.kind === 'bad' ? ' bad' : '') : '') + '" data-i="' + i + '">' + moveText(mv) + '</span>').join('');
+}
+function markMove(i, state, kind) {
+  const c = document.querySelector('#moves .mv[data-i="' + i + '"]'); if (!c) return;
+  c.className = 'mv ' + state + ' ' + ({ good: 'good', bad: 'bad', net: 'net' }[kind] || '');
+}
+function clearStage() {
+  gPkt.innerHTML = '';
+  svg.querySelectorAll('.ring').forEach((r) => r.remove());
+  for (const id in edgeEls) edgeEls[id].live.setAttribute('class', 'live');
+}
+function render(animate) {
+  run++; const my = run; clearStage();
+  const list = steps(), sc = SCENARIOS[si], s = idx >= 0 ? list[idx] : null;
+  document.querySelectorAll('#stops .stop').forEach((b, i) => { b.classList.toggle('cur', i === idx); b.classList.toggle('past', i < idx); });
+  document.querySelectorAll('#stops .link').forEach((l, i) => l.classList.toggle('past', i < idx));
+  $('prev').disabled = idx <= 0; $('next').disabled = idx >= list.length - 1;
+  // what is lit, dimmed and greyed in this scenario and step
+  const live = new Set(sc.live || []), off = new Set(sc.off || []), gone = new Set(sc.gone || []), hot = new Set(s ? s.focus || [] : []);
+  if (s) s.moves.forEach((mv) => { hot.add(edgeEls[mv.e].def.a); hot.add(edgeEls[mv.e].def.b); });
+  const liveEdges = new Set(s ? s.moves.map((mv) => mv.e) : []);
+  const ghost = (id) => gone.has(id) || (!!nodeBy[id].ghost && !live.has(id));
+  for (const id in nodeEls) {
+    const n = nodeBy[id], want = (sc.sub && sc.sub[id]) || n.sub;
+    if (nodeEls[id].sub !== want) layoutNode(n, want);
+    const dim = s ? !hot.has(id) : off.has(id);
+    nodeEls[id].g.setAttribute('class', 'node' + (ghost(id) ? ' ghost' : '') + (dim ? ' dim' : '') + (s && hot.has(id) ? ' hot' : ''));
+  }
+  for (const id in edgeEls) {
+    const d = edgeEls[id].def, dim = s ? !liveEdges.has(id) : (off.has(d.a) || off.has(d.b));
+    edgeEls[id].base.setAttribute('class', 'edge' + (d.dashed ? ' dashed' : '') + (d.of && ghost(d.of) ? ' faint' : '') + (dim ? ' dim' : ''));
+  }
+  drawFlag(sc, s);
+  if (!s) {
+    $('cap-title').textContent = sc.title; $('cap-text').textContent = sc.blurb;
+    $('note-title').textContent = 'How to read this'; $('note-text').textContent = RULES;
+    $('moves').innerHTML = ''; drawRecord(null); shownC = {}; drawCounts(null); drawCalls(null); for (const id in nodeEls) setChip(id, null); return;
+  }
+  const st = stateAt(idx);
+  $('cap-title').innerHTML = '<span class="n">' + (idx + 1) + '</span>' + s.t; $('cap-text').textContent = s.x;
+  $('note-title').textContent = 'What covers a failure here'; $('note-text').textContent = s.net;
+  drawRecord(st.rec); drawCounts(st.cnt); drawCalls(CALLS[sc.id + '-' + (idx + 1)]); buildMoves(s, !animate || reduce);
+  for (const id in nodeEls) setChip(id, st.chips[id] || null);
+  const done = () => { if (my !== run || !playing) return; if (idx < list.length - 1) setTimeout(() => { if (my === run && playing) { idx++; render(true); } }, 2600 / speed); else pause(); };
+  if (!s.moves.length) { setTimeout(done, 3600 / speed); return; }
+  if (!animate || reduce) {
+    s.moves.forEach((mv) => lightEdge(mv));
+    const last = s.moves[s.moves.length - 1]; if (last.kind === 'bad') placePacket(makePacket(last), last, last.rev ? 1 : 0.62);
+    setTimeout(done, 3000 / speed); return;
+  }
+  fly(s.moves, 0, my, done);
+}
+function lightEdge(mv) { edgeEls[mv.e].live.setAttribute('class', 'live on ' + ({ good: 'good', bad: 'bad', net: 'net' }[mv.kind] || '') + (mv.rev ? ' rev' : '')); }
+function makePacket(mv) {
+  const g = el('g', { class: 'pkt ' + ({ good: 'good', bad: 'bad', net: 'net' }[mv.kind] || '') }, gPkt), w = mv.label.length * 7.7 + 22;
+  const tag = el('g', { class: 'tagg' }, g);
+  el('rect', { x: -w / 2, y: -13, width: w, height: 26, rx: 13 }, tag);
+  el('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', y: 0.5 }, tag).textContent = mv.label;
+  el('circle', { r: 7.5 }, g);
+  return g;
+}
+function placePacket(g, mv, t) {
+  const p = edgeEls[mv.e].base, len = p.getTotalLength(), at = len * (mv.rev ? 1 - t : t);
+  const pt = p.getPointAtLength(at), q = p.getPointAtLength(Math.min(len, at + 4)), q0 = p.getPointAtLength(Math.max(0, at - 4));
+  const horiz = Math.abs(q.x - q0.x) >= Math.abs(q.y - q0.y), half = (mv.label.length * 7.7 + 22) / 2;
+  const d = edgeEls[mv.e].def, na = nodeBy[d.a], nb = nodeBy[d.b];
+  let tx = horiz ? 0 : half + 16, ty = 0;
+  if (horiz) {
+    // above every box whose row this stretch of line runs through
+    let top = pt.y - 13;
+    [na, nb].forEach((n) => { if (pt.y >= n.y - 2 && pt.y <= n.y + n.h + 2) top = Math.min(top, n.y); });
+    ty = top - 20 - pt.y;
+    if (half * 2 > len + 24) tx = p.getPointAtLength(len / 2).x - pt.x;
+  } else {
+    // beside a vertical line, on the side with more room, and clear of the boxes at both ends
+    if (pt.x + tx + half > W - 6) tx = -(half + 16);
+    [na, nb].forEach((n) => {
+      const overX = pt.x + tx - half < n.x + n.w && pt.x + tx + half > n.x;
+      const overY = pt.y - 13 < n.y + n.h + 6 && pt.y + 13 > n.y - 6;
+      if (overX && overY) ty = pt.y >= n.y + n.h / 2 ? n.y + n.h + 6 - (pt.y - 13) : n.y - 6 - (pt.y + 13);
+    });
+  }
+  tx = Math.max(half + 6 - pt.x, Math.min(W - half - 6 - pt.x, tx));
+  g.setAttribute('transform', 'translate(' + pt.x + ' ' + pt.y + ')');
+  g.querySelector('.tagg').style.transform = 'translate(' + tx + 'px,' + ty + 'px)';
+}
+function ringAt(id, kind) {
+  const n = nodeBy[id];
+  const r = el('rect', { class: 'ring ' + ({ good: 'good', bad: 'bad', net: 'net' }[kind] || ''), x: n.x - 4, y: n.y - 4, width: n.w + 8, height: n.h + 8, rx: 16, style: 'transform-origin:' + (n.x + n.w / 2) + 'px ' + (n.y + n.h / 2) + 'px' }, gOver);
+  setTimeout(() => r.remove(), 700);
+}
+function fly(moves, k, my, done) {
+  if (my !== run) return;
+  if (k >= moves.length) { done(); return; }
+  const mv = moves[k], def = edgeEls[mv.e].def, len = edgeEls[mv.e].base.getTotalLength();
+  const end = mv.kind === 'bad' && !mv.rev ? 0.62 : 1, dur = Math.max(1500, Math.min(3200, len * 6.5)) / speed, t0 = performance.now() + 420 / speed;
+  lightEdge(mv); gPkt.querySelectorAll('.pkt.gone').forEach((x) => x.remove()); gPkt.querySelectorAll('.pkt:not(.bad)').forEach((x) => x.remove()); const g = makePacket(mv);
+  markMove(k, 'now', mv.kind); ringAt(mv.rev ? def.b : def.a, mv.kind); placePacket(g, mv, 0);
+  (function frame(now) {
+    if (my !== run) return;
+    const t = Math.max(0, Math.min(1, (now - t0) / dur)), e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    placePacket(g, mv, end * e);
+    if (t < 1) { requestAnimationFrame(frame); return; }
+    markMove(k, 'done', mv.kind);
+    if (mv.kind === 'bad') g.classList.add('shake'); else { ringAt(mv.rev ? def.a : def.b, mv.kind); setTimeout(() => g.classList.add('gone'), 500 / speed); }
+    setTimeout(() => fly(moves, k + 1, my, done), (mv.kind === 'bad' ? 1100 : 800) / speed);
+  })(performance.now());
+}
+function pause() { playing = false; $('play').textContent = 'Play'; }
+$('play').addEventListener('click', () => { if (view) return; if (playing) { pause(); return; } playing = true; $('play').textContent = 'Pause'; if (idx >= steps().length - 1) idx = -1; idx++; render(true); });
+$('next').addEventListener('click', () => { if (view) return; pause(); if (idx < steps().length - 1) { idx++; render(true); } });
+$('prev').addEventListener('click', () => { if (view) return; pause(); if (idx > 0) { idx--; render(false); } });
+$('speed').addEventListener('click', () => { const o = [1, 1.5, 2, 0.5]; speed = o[(o.indexOf(speed) + 1) % o.length]; $('speed').textContent = 'Speed ' + speed + '×'; });
+$('theme').addEventListener('click', toggleTheme);
+function toggleTheme() { const d = document.documentElement, dark = d.getAttribute('data-theme') === 'dark'; d.setAttribute('data-theme', dark ? 'light' : 'dark'); $('theme').textContent = dark ? 'Dark' : 'Light'; }
+function toggleFull() { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); }
+$('full').addEventListener('click', toggleFull);
+function toggleGuide(on) { const g = $('guide'); const want = on === undefined ? !g.classList.contains('on') : on; g.classList.toggle('on', want); if (want) { pause(); hideTip(); } }
+$('guide-btn').addEventListener('click', () => toggleGuide());
+$('guide-x').addEventListener('click', () => toggleGuide(false));
+$('guide').addEventListener('click', (ev) => { if (ev.target === $('guide')) toggleGuide(false); });
+document.addEventListener('keydown', (ev) => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if (ev.key === 'Escape') { toggleGuide(false); return; }
+  if (ev.key === 'g' || ev.key === 'G') { toggleGuide(); return; }
+  if ($('guide').classList.contains('on')) return;
+  if (ev.key === 'ArrowRight') $('next').click(); else if (ev.key === 'ArrowLeft') $('prev').click();
+  else if (ev.key === ' ') { ev.preventDefault(); $('play').click(); }
+  else if (ev.key >= '1' && ev.key <= String(SCENARIOS.length)) choose(parseInt(ev.key, 10) - 1);
+  else if (ev.key === 'e' || ev.key === 'E') showView('estimate'); else if (ev.key === 'r' || ev.key === 'R') showView('risks');
+  else if (ev.key === 't' || ev.key === 'T') toggleTheme(); else if (ev.key === 'f' || ev.key === 'F') toggleFull();
+});
+/* the address can open a scenario at a step, or a view: #file-6, #file-6-light, #file-1-play, #estimate, #risks-light */
+function openHash() {
+  const h = /^#([a-z]+)(?:-(\d+))?(-light)?(-play)?$/.exec(location.hash);
+  let autoplay = false;
+  if (h) {
+    if (!!h[3] === (document.documentElement.getAttribute('data-theme') === 'dark')) toggleTheme();
+    if (VIEWS.some((v) => v[0] === h[1])) { showView(h[1]); return; }
+    const i = SCENARIOS.findIndex((s) => s.id === h[1]);
+    if (i >= 0) { si = i; idx = h[2] ? Math.max(0, Math.min(parseInt(h[2], 10) - 1, SCENARIOS[i].steps.length - 1)) : -1; autoplay = !!h[4]; }
+  }
+  pause(); view = null; shown = {}; shownC = {}; syncView(); buildSeg(); buildStops(); render(false);
+  if (autoplay) setTimeout(() => $('play').click(), 60);
+}
+window.addEventListener('hashchange', openHash);
+(function start() {
+  openHash();
+  if (new URLSearchParams(location.search).get('guide')) toggleGuide(true);
+  const q = new URLSearchParams(location.search).get('tip');
+  if (q && nodeEls[q]) { peekNode(q); showTipAt(nodeTip(q), nodeEls[q].g.querySelector('.card').getBoundingClientRect()); }
+  else if (q && edgeEls[q]) { peekWire(q); const c = centre(edgeEls[q].base); showTip(wireTip(q), c[0], c[1]); }
+})();
+</script>
+</body>
+</html>
