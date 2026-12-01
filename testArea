@@ -1,1 +1,38 @@
-We are seeing intermittent socket timeouts on calls from our OCP-hosted API to FIS, first on Black Friday and again today. Our setup has not changed: calls go through Apache CXF's async transport (Apache HttpClient 5) with a shared connection pool, where the mutual TLS handshake happens once per new connection and later requests reuse it. A packet capture taken between our proxy and the FIS endpoint (fronted by Akamai) at 2:52 PM Central shows our ClientHello acknowledged in 11 ms, with steady 11 to 12 ms round trips, but the ServerHello arriving 8.79 seconds later. Because the application request can only be sent after the handshake completes, nothing from our application had reached FIS during that delay. This rules out our application, connection pool, TLS configuration and proxy, as well as network latency between us and Akamai, and places the delay on the FIS side, either at Akamai or between Akamai and FIS's servers. Neither side has seen a load increase. FIS reports that only our traffic is affected, so the open question is what is specific to us before the ServerHello: our source IPs, the hostname we connect to, or our ClientHello parameters. FIS is engaging their incident management, network and application teams. On our side we will provide exact connection samples, compare our new-connection rate against a normal day, confirm no recent changes, and match handshake times to the calls that actually failed.
+Here are the problems I hit with `pc-studio` today, ordered by how much they cost me. Each has what happened and what would fix it.
+
+**1. No way to keep the same person across images**
+- `qwen_image` takes text only, so I had to describe the coach in words. The result is a similar-looking woman, not the same one as in the older clips.
+- Fix: add an image model that accepts a reference picture (an edit or reference-conditioned model), exposed as `--image <file>`.
+
+**2. Video motion overshoots and can't be bounded**
+- `wan_video` keeps moving for the full 5 seconds. Of 11 clips, 4 went wrong in the second half: the torso twist turned her until she faced backward, the TRX row rose until she stood upright, the ball press left the frame, and the woodchop kept going past its end point. I rescued all four by trimming.
+- Fix: support `--end-image` (first-and-last-frame mode). That bounds the motion and would also give seamless loops.
+
+**3. Camera direction is misread**
+- "Three-quarter front view" and "wide shot from far back" both produced views from behind. 6 of 33 images had to be redone. "Seen from the front: her face and chest are toward the camera" worked.
+- Fix: document reliable view phrases in the skill, or add a `--view front|side|back|three-quarter` option that injects known-good wording.
+
+**4. Props land in the wrong place about one time in three**
+- Examples: the lat pulldown knee pad between the knees, and a black band invisible against black leggings. I generated three candidates per exercise and picked one.
+- Fix: add `--count N` so one call returns N variants with different seeds.
+
+**5. No way to review a video without extra tools**
+- I can only look at still images, and this Mac has no ffmpeg, so I used my own frame-extraction script.
+- Fix: have video jobs also save a contact sheet (about 8 frames in a grid) next to the `.mp4`.
+
+**6. Lower frame rate and resolution than Higgsfield**
+- Output is 16 frames per second at 1104 × 832, against 1656 × 1248 from Kling. I haven't judged how the 16 fps looks in motion.
+- Fix: optional frame interpolation to 32 fps and an optional upscale step.
+
+**7. No batch command or progress output**
+- Jobs run one at a time, about 2 min 45 s per clip, so 11 clips took about 33 minutes. I wrote my own wrapper to loop over a list, and `--wait` prints nothing until the job ends.
+- Fix: a `batch` command that takes a list of prompts and start images, and a progress line every 30 seconds or so.
+
+**8. First call failed, then worked**
+- The first `status` call returned "cannot reach the PC", while a ping and a port check seconds later succeeded and the retry worked. I don't know the cause; it may be a short connect timeout.
+- Fix: retry once or twice before reporting the PC unreachable.
+
+**9. Studio style drifts slightly**
+- I asked for a faint haze and got a flatter, plainer backdrop every time. Minor.
+
+These worked well and should be kept: image speed (about 7 seconds), prompt-following on clothing and equipment, no invented logos or text, aspect ratio taken from the start image, and the seed printed with each result.
