@@ -1,0 +1,272 @@
+openapi: 3.0.3
+
+info:
+  # The title must match the Name field of the API registration.
+  title: Bank Wire Submitter
+  # The version is set by the registration, not by editing this file.
+  version: "1.0"
+  description: |
+    The Bank Wire Submitter (`bank-wire-submitter-api`) sends outbound wires to the
+    FIS OPF API on behalf of Wire II.
+
+    ## What this service is
+
+    The Submitter is a background worker. It takes its work from a queue, not
+    from callers. For each payment on the queue it:
+
+    1. claims the payment through the Wire II API,
+    2. replaces the account tokens with the account numbers through Turing,
+    3. posts the stored pain.001.001.11 request to the FIS OPF API,
+    4. records the outcome through the Wire II API,
+    5. reports the final status to the PayX status API.
+
+    It keeps no data of its own and has no access to the Wire II table.
+
+    ## What this API offers
+
+    Two read-only operations. The service is registered so that it has an
+    identity of its own and can be granted access to the APIs it calls. It
+    accepts no payment, returns no payment data and offers no operation that
+    changes anything.
+
+    | Endpoint | Purpose | Who reads it |
+    | --- | --- | --- |
+    | `GET /actuator/health` | Says whether this instance is running and taking work from its queue | The platform, all the time |
+    | `GET /healthcheck` | A sanity check: can this instance reach what it depends on, right now | A person, on demand |
+
+    The two are kept apart on purpose. The health check is about the instance
+    only, so the platform never replaces healthy instances because FIS or Turing
+    is down. The sanity check looks outward and always answers `200`, so nothing
+    can mistake it for a health signal.
+
+    The names are close, so to be plain: the load balancer and the platform
+    probe `/actuator/health`. They are never pointed at `/healthcheck`.
+
+    ## What is deliberately not here
+
+    - **Submitting a wire.** Wires enter through the Wire II API
+      (`POST /wires`). The Submitter acts only on what the queue gives it, so
+      there is one way in.
+    - **Replaying a payment, or stopping and starting submissions.** Both are
+      operator functions of the Wire II API, which owns the payment record and
+      the circuit breaker.
+    - **The standing state of FIS OPF and Turing.** Whether sending is stopped
+      is the circuit breaker's record in the Wire II API. The sanity check here
+      is one look at one moment and changes nothing in that record.
+
+tags:
+  - name: Health
+    description: Whether an instance of the service is running.
+  - name: Diagnostics
+    description: A sanity check of the connections this service depends on.
+
+# Security: use the same scheme and the same block as the bank-wire-rail-ii-api
+# specification, so both Wire II services are registered alike. The diagnostics
+# operation is for the team and the operations role only.
+
+paths:
+  /actuator/health:
+    get:
+      tags:
+        - Health
+      operationId: getHealth
+      summary: Health check of one instance
+      description: |
+        Returns `UP` when this instance has started and is taking work from its
+        queue.
+
+        The answer is about this instance only. It does **not** depend on FIS
+        OPF, Turing, the Wire II API or PayX being reachable. A dependency that
+        is down is handled by the circuit breaker, and the instances must stay
+        up while it is open so that they can resume by themselves.
+
+        The body carries the status and nothing else: no component details, no
+        version, no names of dependencies.
+      responses:
+        "200":
+          description: The instance is running and taking work.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: UP
+            application/vnd.spring-boot.actuator.v3+json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: UP
+        "503":
+          description: |
+            The instance is not taking work: it is still starting, or it is
+            shutting down and finishing the attempts it has in flight.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: OUT_OF_SERVICE
+            application/vnd.spring-boot.actuator.v3+json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: OUT_OF_SERVICE
+
+  /healthcheck:
+    get:
+      tags:
+        - Diagnostics
+      operationId: getHealthcheck
+      summary: Sanity check of the connections to FIS OPF, Turing and the other dependencies
+      description: |
+        Makes one harmless call to each dependency from this instance and
+        reports, per dependency, whether it worked. Use it after a deployment,
+        after a credential or network change, or when a region has been idle,
+        to see that the route, the certificates and the credentials are in
+        place before the first payment needs them.
+
+        What it does for each dependency:
+
+        | Dependency | The check |
+        | --- | --- |
+        | `FIS_OPF` | The same call the path check makes: one authenticated call to FIS that creates no payment |
+        | `TURING` | A token for Turing from the gateway and a connection to Turing; no account token is sent |
+        | `WIRE_II_API` | The health check of the Wire II API, with this service's identity |
+        | `PAYX_STATUS_API` | A token for the PayX status API from the gateway and a connection to it; no status is reported |
+        | `SUBMIT_QUEUE` | Reads the attributes of the submit queue; no message is received |
+
+        Rules it keeps:
+
+        - **No payment is created, read or changed.** No account number, token
+          or payment field is sent or returned.
+        - **It always answers `200`.** A failed dependency is in the body, not
+          in the HTTP code, so the answer is never read as the health of the
+          instance.
+        - **It changes nothing.** It does not open or close a circuit breaker
+          and does not count toward one.
+        - **It is not for polling.** A result is kept for 30 seconds; a call
+          inside that time returns the kept result, with its `checkedAt`. FIS
+          and Turing are therefore never called more than twice a minute by
+          this operation.
+        - **A failure is a reason code, not a message.** No host name, no
+          error text and no credential appears in the answer.
+      responses:
+        "200":
+          description: The checks ran. Read `overall` and each entry for the result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DependencyReport"
+              example:
+                checkedAt: "2026-12-01T15:04:05Z"
+                region: us-east-1
+                overall: FAIL
+                dependencies:
+                  - name: FIS_OPF
+                    result: PASS
+                    latencyMs: 212
+                  - name: TURING
+                    result: FAIL
+                    reason: TIMEOUT
+                    latencyMs: 5000
+                  - name: WIRE_II_API
+                    result: PASS
+                    latencyMs: 18
+                  - name: PAYX_STATUS_API
+                    result: PASS
+                    latencyMs: 41
+                  - name: SUBMIT_QUEUE
+                    result: PASS
+                    latencyMs: 9
+
+components:
+  schemas:
+    Health:
+      type: object
+      description: The state of one instance of the service.
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          description: |
+            `UP`: running and taking work from the queue.
+            `OUT_OF_SERVICE`: starting, or shutting down and no longer taking new work.
+            `DOWN`: the instance cannot do its work and will be replaced.
+          enum:
+            - UP
+            - OUT_OF_SERVICE
+            - DOWN
+
+    DependencyReport:
+      type: object
+      description: The result of one sanity check, taken from one instance in one region.
+      required:
+        - checkedAt
+        - region
+        - overall
+        - dependencies
+      properties:
+        checkedAt:
+          type: string
+          format: date-time
+          description: When the checks ran, in UTC. A call within 30 seconds returns the same result with the same time.
+        region:
+          type: string
+          description: The region of the instance that answered, for example `us-east-1`. Each region has its own route to FIS, so check both.
+        overall:
+          type: string
+          description: "`PASS` when every dependency passed, otherwise `FAIL`."
+          enum:
+            - PASS
+            - FAIL
+        dependencies:
+          type: array
+          description: One entry per dependency, always all five, in a fixed order.
+          items:
+            $ref: "#/components/schemas/DependencyCheck"
+
+    DependencyCheck:
+      type: object
+      description: The result for one dependency.
+      required:
+        - name
+        - result
+      properties:
+        name:
+          type: string
+          enum:
+            - FIS_OPF
+            - TURING
+            - WIRE_II_API
+            - PAYX_STATUS_API
+            - SUBMIT_QUEUE
+        result:
+          type: string
+          enum:
+            - PASS
+            - FAIL
+        reason:
+          type: string
+          description: |
+            Present only when the result is `FAIL`.
+            `TIMEOUT`: no answer in time.
+            `CONNECTION_FAILED`: the connection could not be opened.
+            `TLS_FAILED`: the certificates were not accepted.
+            `UNAUTHORIZED`: the credentials were refused.
+            `FORBIDDEN`: the identity is known but not allowed.
+            `SERVER_ERROR`: the dependency answered with an error of its own.
+            `NOT_CONFIGURED`: this environment has no setting for the dependency.
+          enum:
+            - TIMEOUT
+            - CONNECTION_FAILED
+            - TLS_FAILED
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - SERVER_ERROR
+            - NOT_CONFIGURED
+        latencyMs:
+          type: integer
+          format: int32
+          minimum: 0
+          description: How long the check took, in milliseconds.
