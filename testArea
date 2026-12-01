@@ -1,38 +1,35 @@
-Here are the problems I hit with `pc-studio` today, ordered by how much they cost me. Each has what happened and what would fix it.
+Impediments and dependencies
 
-**1. No way to keep the same person across images**
-- `qwen_image` takes text only, so I had to describe the coach in words. The result is a similar-looking woman, not the same one as in the older clips.
-- Fix: add an image model that accepts a reference picture (an edit or reference-conditioned model), exposed as `--image <file>`.
+FIS SOW not signed: no FIS sandbox and no FIS support yet. FIS code drops are expected in February and early March, close to the start of end-to-end testing.
+Open questions to FIS: source channel field in pain.001, field name spellings in the API contract, repeat handling, a status or heartbeat URL.
+UETR: no upstream system supplies one today. Decision needed on who creates it and which payment object field carries it.
+Okta entitlements (about 83): details needed from the OPF access owners, and FIS confirmation of the set-up on its side.
+Final approvals for the Wire Rail II ASV and the Wire Rail II API registration; AWS set-up follows the ASV.
 
-**2. Video motion overshoots and can't be bounded**
-- `wan_video` keeps moving for the full 5 seconds. Of 11 clips, 4 went wrong in the second half: the torso twist turned her until she faced backward, the TRX row rose until she stood upright, the ball press left the frame, and the woodchop kept going past its end point. I rescued all four by trimming.
-- Fix: support `--end-image` (first-and-last-frame mode). That bounds the motion and would also give seamless loops.
+Completed
 
-**3. Camera direction is misread**
-- "Three-quarter front view" and "wide shot from far back" both produced views from behind. 6 of 33 images had to be redone. "Seen from the front: her face and chest are toward the camera" worked.
-- Fix: document reliable view phrases in the skill, or add a `--view front|side|back|three-quarter` option that injects known-good wording.
+pain.001 V11 XML to FIS JSON conversion, with the business application header, in the shared mapping library.
+pain.001 V9 output added to the same library, chosen by an argument (V9 for screening, V11 for OPF).
+Mapping library pipeline green; jar published to Artifactory.
+Asynchronous design for Wire Rail II reviewed and agreed with architecture.
+PayX to Wire Rail II request and callback contract agreed.
+DynamoDB tables for Wire Rail II created.
+Spike on the DFS Okta to SSO migration for OPF; role list received.
 
-**4. Props land in the wrong place about one time in three**
-- Examples: the lat pulldown knee pad between the knees, and a black band invisible against black leggings. I generated three candidates per exercise and picked one.
-- Fix: add `--count N` so one call returns N variants with different seeds.
+In flight (sprint 26.4.5)
 
-**5. No way to review a video without extra tools**
-- I can only look at still images, and this Mac has no ffmpeg, so I used my own frame-extraction script.
-- Fix: have video jobs also save a contact sheet (about 8 frames in a grid) next to the `.mp4`.
+Submitter API: repository and pipeline set-up, deployment to dev, Turing integration for account numbers.
+Wire Rail II API: specification update for the asynchronous design and the PayX contract.
+Wire Rail II API: database code for storing the payment and its status.
+Mapping library wired into the Wire Rail II service as the message generation step.
+SQS queues and the stream-to-queue dispatch set-up.
+Okta entitlements onboarding.
+High-level LOE for a file-based contingency route to OPF, in case the FIS API is late.
 
-**6. Lower frame rate and resolution than Higgsfield**
-- Output is 16 frames per second at 1104 × 832, against 1656 × 1248 from Kling. I haven't judged how the 16 fps looks in motion.
-- Fix: optional frame interpolation to 32 fps and an optional upscale step.
+Upcoming
 
-**7. No batch command or progress output**
-- Jobs run one at a time, about 2 min 45 s per clip, so 11 clips took about 33 minutes. I wrote my own wrapper to loop over a list, and `--wait` prints nothing until the job ends.
-- Fix: a `batch` command that takes a list of prompts and start images, and a progress line every 30 seconds or so.
-
-**8. First call failed, then worked**
-- The first `status` call returned "cannot reach the PC", while a ping and a port check seconds later succeeded and the retry worked. I don't know the cause; it may be a short connect timeout.
-- Fix: retry once or twice before reporting the PC unreachable.
-
-**9. Studio style drifts slightly**
-- I asked for a faint haze and got a flatter, plainer backdrop every time. Minor.
-
-These worked well and should be kept: image speed (about 7 seconds), prompt-following on clothing and equipment, no invented logos or text, aspect ratio taken from the start image, and the seed printed with each result.
+Wire Rail II API: accept a payment idempotently, store it, answer at once.
+Submitter: pick up the payment, send it to the FIS OPF API, record the outcome.
+Sweeper for stuck payments, circuit breaker, and the callback to PayX with the rail status.
+Screening service moves to the shared mapping library for V9.
+Tests against the FIS sandbox once access is given.
