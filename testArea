@@ -1,104 +1,12 @@
-# Pull request text: pain.001.001.11, pain.001.001.09 and XML to FIS JSON in one
+@rahul.patel9 thanks for the review and for filing these.
 
-Replaces pull request 9, which is closed without merging. Base branch: `develop`.
+CreDtTm: no different thought in the v11 review. It is the clock today only because SDPPayload has no timestamp, and the inventory doc already lists that as a gap. sagaStartTimestamp sits on the envelope, two levels above what the library receives, so the mapper cannot read it today and the caller has to pass it in. Once the value is passed the mapping change is small, and v9 and v11 get it together because v9 is written from the v11 message. The FIS header takes its creation date from CreDtTm, so it follows the same value. I am checking that the request Wire II receives from PayX carries sagaStartTimestamp and will note it on #18.
 
-## 1. Title
+Issues: I went through all seven.
+- #12, #13, #14, #15 are real and I have them fixed with tests (231 tests pass, 27 new). Please do not start on these.
+- #16 and #17 are fair points, I am leaving them for a later cleanup.
+- #18 is the CreDtTm point above, no code yet.
 
-```
-ENTPMTS-143562, ENTPMTS-146773 : pain.001.001.11 and pain.001.001.09 mapping, and XML to FIS JSON conversion
-```
+Merge: v11 and the FIS JSON were still in an open PR, so I am closing that one and raising a single PR with v11, the FIS JSON and v9 into develop. Once it is in, the fixes follow as a second PR that closes #12 to #15, with you as reviewer.
 
-## 2. Description
-
-```markdown
-## Summary
-
-Replaces #9, which had pain.001.001.11 and the FIS JSON only and was not merged. This pull request carries the same changes and adds pain.001.001.09.
-
-**pain.001.001.11 mapping**
-- `DbtrAgtAcct` is now mapped from the payer bank's account number
-- `InitgPty` uses the payer when the payload names no initiating party (`HeaderRules.initiatingPartyFallback`, default `PAYER`)
-- The field that fills `UETR` is chosen by rule (`IdentifierRules.uetrSource`)
-- `PayloadPreconditions` checks the charge bearer when it is present
-- Golden XML samples refreshed for the above
-
-**XML to FIS JSON (new package `fis`)**
-- `FisJsonConverter` turns the pain.001.001.11 message into the FIS request JSON in memory, after checking it against the XSD
-- JSON names come from `pain001-v11-fis-names.json`, built from the XSD and the FIS contract by the `generateFisNameTable` task
-- `WirePaymentFisJson` goes from the Base64 payment object to the FIS JSON in one call
-- A failure throws `FisJsonConversionException` with every problem listed; no partial message is returned
-- Any message that is not pain.001.001.11 is refused, and the version found is named (`MessageVersionGuard`)
-- Output is deterministic: same input, same bytes
-- `build.gradle`: adds `jackson-databind`, `json-schema-validator` (tests only) and the tasks `renderFisJson` and `generateFisNameTable`
-
-**pain.001.001.09 (new, for sanctions screening)**
-- New entry point `WirePaymentPain001`: the payment object to pain.001 XML, with the version as an argument
-- `Pain001Version`: version 11 is the default; `9`, `v9`, `pain.001.001.09` select version 9; an unknown version is refused
-- Version 9 is the version 11 message written as pain.001.001.09 by a second MapStruct mapper (`WireCreditTransferPain001V9`); the mapping rules are not duplicated
-- Left out of version 9: the FIS supplementary data and `GrpHdr/InitnSrc`; a value version 9 cannot carry is reported with its place in the message (`WireVersion9Rules`)
-- pain.001.001.09 classes are generated from the official schema (`generatePain001V09`); no dependency added
-- Version 9 is XML only and is never converted to the FIS JSON
-- Described in `docs/pain001-v9.md`
-
-**Shared**
-- XML writing and payment object reading moved to shared classes (`SchemaCheckedXml`, `PaymentObjectReader`); an unreadable payment object is reported without its content
-- The 16 SonarQube issues reported on #9 are fixed (4 possible null accesses, 12 code smells); no output changed
-- Version 0.3.0-SNAPSHOT
-
-**Not in this pull request**
-- Issues #12 to #15 (no field values in errors, one hardened schema check). They follow in a separate pull request.
-
-## Test plan
-
-- [ ] `./gradlew clean test` passes (204 tests)
-- [ ] The eight samples are valid against pain.001.001.11.xsd and pain.001.001.09.xsd and match the golden XML files
-- [ ] Each sample as version 9 equals its version 11 XML without the supplementary data
-- [ ] Golden JSON of all 8 samples validates against the FIS contract
-- [ ] FIS's own sample requests convert back to the same JSON
-- [ ] A version 9 message, another version and another message type are each refused by the FIS JSON conversion
-- [ ] `./gradlew renderFisJson` writes the samples to `build/samples/fis-json`
-- [ ] `./gradlew renderSamples -Ppain=9` writes the samples to `build/samples/pain-9`
-- [ ] SonarQube shows no new issue
-```
-
-## 3. Comment when closing pull request 9
-
-Put the number of the new pull request in place of NN.
-
-```
-Closing without merging. #NN replaces this one: the same changes plus pain.001.001.09, in one pull request into develop. Please review there.
-```
-
-## 4. Before raising it
-
-- Source branch: the one that holds both versions (`pain001-v9-v11-mapper`). Base: `develop`, as on pull request 9.
-- Reviewers: the four from pull request 9, and Rahul Patel.
-- Tick each box of the test plan after it has run on that branch. Take the test count from the run; 204 is the count of the version 9 delivery.
-- Link ENTPMTS-143562 and ENTPMTS-146773.
-
-## 5. If the review fixes go into the same pull request
-
-Only if the 17 changed files of the fixes are already on the branch. Then change the description in three places:
-
-1. First line of the Summary, add:
-
-```markdown
-Closes #12, #13, #14, #15.
-```
-
-2. Replace the block "Not in this pull request" with:
-
-```markdown
-**Review fixes (#12 to #15)**
-- A message that breaks the schema is reported by the path of the element and the rule it breaks, one problem per violation. The validator's own text is not passed on and its exception is not chained (`common/SchemaCheck`, used for both pain.001 versions and for the FIS JSON)
-- Schemas, validators and XML readers are created in one place with secure processing on, no external DTD or schema, and no DOCTYPE (`common/XsdSchemas`)
-- `MappingException` and `FisJsonConversionException` never have a cause; the constructors that took one are removed
-- The three FIS JSON messages for a value of the wrong kind no longer end with the value
-```
-
-3. In the test plan, change the first line and add one:
-
-```markdown
-- [ ] `./gradlew clean test` passes (231 tests)
-- [ ] A value the library refuses is in no error: not in the message, the stack trace or a cause (`NoValueInErrorsTest`, `SchemaCheckTest`)
-```
+Divergences: thanks for the list. #7 is not a mismatch, this repo takes both "IBAN" and "I" as the IBAN selector. #6 is #18. Since you have accepted most of the others, nothing changes on this side for now. Tell me which ones you want reworked and I will take them one by one; we can pull Cameron in if one of them needs it.
