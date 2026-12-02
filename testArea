@@ -1,35 +1,124 @@
-Impediments and dependencies
+# Reply to Rahul (paste-ready)
 
-FIS SOW not signed: no FIS sandbox and no FIS support yet. FIS code drops are expected in February and early March, close to the start of end-to-end testing.
-Open questions to FIS: source channel field in pain.001, field name spellings in the API contract, repeat handling, a status or heartbeat URL.
-UETR: no upstream system supplies one today. Decision needed on who creates it and which payment object field carries it.
-Okta entitlements (about 83): details needed from the OPF access owners, and FIS confirmation of the set-up on its side.
-Final approvals for the Wire Rail II ASV and the Wire Rail II API registration; AWS set-up follows the ASV.
+Three blocks: the Slack reply, a comment for each issue, and the text for the pull request with the fixes.
 
-Completed
+---
 
-pain.001 V11 XML to FIS JSON conversion, with the business application header, in the shared mapping library.
-pain.001 V9 output added to the same library, chosen by an argument (V9 for screening, V11 for OPF).
-Mapping library pipeline green; jar published to Artifactory.
-Asynchronous design for Wire Rail II reviewed and agreed with architecture.
-PayX to Wire Rail II request and callback contract agreed.
-DynamoDB tables for Wire Rail II created.
-Spike on the DFS Okta to SSO migration for OPF; role list received.
+## 1. Slack reply (in the thread)
 
-In flight (sprint 26.4.5)
+```text
+@rahul.patel9 thanks for the review and for filing these.
 
-Submitter API: repository and pipeline set-up, deployment to dev, Turing integration for account numbers.
-Wire Rail II API: specification update for the asynchronous design and the PayX contract.
-Wire Rail II API: database code for storing the payment and its status.
-Mapping library wired into the Wire Rail II service as the message generation step.
-SQS queues and the stream-to-queue dispatch set-up.
-Okta entitlements onboarding.
-High-level LOE for a file-based contingency route to OPF, in case the FIS API is late.
+CreDtTm: no different thought in the v11 review. It is the clock today only because SDPPayload has no timestamp, and the inventory doc already lists that as a gap. sagaStartTimestamp sits on the envelope, two levels above what the library receives, so the mapper cannot read it today and the caller has to pass it in. Once the value is passed the mapping change is small, and v9 and v11 get it together because v9 is written from the v11 message. The FIS header takes its creation date from CreDtTm, so it follows the same value. I am checking that the request Wire II receives from PayX carries sagaStartTimestamp and will note it on #18.
 
-Upcoming
+Issues: I went through all seven.
+- #12, #13, #14, #15 are real and I have them fixed with tests (231 tests pass, 27 new). Please do not start on these.
+- #16 and #17 are fair points, I am leaving them for a later cleanup.
+- #18 is the CreDtTm point above, no code yet.
 
-Wire Rail II API: accept a payment idempotently, store it, answer at once.
-Submitter: pick up the payment, send it to the FIS OPF API, record the outcome.
-Sweeper for stuck payments, circuit breaker, and the callback to PayX with the rail status.
-Screening service moves to the shared mapping library for V9.
-Tests against the FIS sandbox once access is given.
+Merge: I will get v9 into main first, then raise the fixes as a second PR that closes #12 to #15, with you as reviewer.
+
+Divergences: thanks for the list. #7 is not a mismatch, this repo takes both "IBAN" and "I" as the IBAN selector. #6 is #18. Since you have accepted most of the others, nothing changes on this side for now. Tell me which ones you want reworked and I will take them one by one; we can pull Cameron in if one of them needs it.
+```
+
+Before you paste:
+
+- Retype the mention so Slack links it.
+- "I will get v9 into main first" is the order Rahul asked for. If you would rather put the fixes on the v9 branch and merge once, change that line to "I will push the fixes to the v9 branch, so one PR covers both".
+
+---
+
+## 2. A comment for each issue
+
+**#12 Schema-validation failures can leak real field values**
+
+```text
+Confirmed and fixed. A schema violation is now reported as the path of the element and the rule it breaks, one problem per violation, and nothing of the validator's text is passed on:
+
+Document/CstmrCdtTrfInitn/PmtInf/CdtTrfTxInf/CdtrAcct/Id/IBAN: pain.001.001.09 message is not schema-valid: does not match the pattern the schema requires (cvc-pattern-valid)
+
+The JAXP exception is no longer chained. One difference from the proposal: instead of matching line and column through a Locator, the message is fed to the validator element by element (ValidatorHandler) and a small handler keeps track of the open elements, which gives the path directly. It is one shared class, common/SchemaCheck, used by SchemaCheckedXml and by FisJsonConverter (all three spots, including the SAXParseException text for XML supplied by a caller). For a missing or unexpected element the names of the expected elements are kept, since names are not values. Tests: SchemaCheckTest, NoValueInErrorsTest and four new cases in FisJsonConverterTest check the message and the full printed stack trace.
+
+It goes in with the fixes PR that follows the v9 merge; I will link it here.
+```
+
+**#13 MappingException can leak through its chained cause**
+
+```text
+Confirmed and fixed at all five places. The cause is dropped, and the three-argument constructor of MappingException is removed so it cannot come back; the same constructor on FisJsonConversionException is removed too. The Base64 message no longer repeats the decoder's text. The class javadoc now says pain.001 without a version. Each place has a test that prints the whole exception and checks the refused value is not in it.
+
+It goes in with the fixes PR that follows the v9 merge; I will link it here.
+```
+
+**#14 FIS JSON conversion errors can print real field values**
+
+```text
+Confirmed and fixed: the three messages no longer end with the value. One addition to the analysis: this can fire without the name table disagreeing with the schema. The content of a supplementary data envelope is not covered by the pain.001 schema, so a supplement field FIS types as true or false (forceFunds, for example) reaches this code with whatever text it holds. There is a test for exactly that.
+
+It goes in with the fixes PR that follows the v9 merge; I will link it here.
+```
+
+**#15 XSD validation does not enable secure processing**
+
+```text
+Agreed as hardening, and done as proposed. common/XsdSchemas loads the schema with secure processing on and both ACCESS_EXTERNAL properties empty, and sets the same on every validator it creates. Both places use it. XML text is now read by a reader that refuses a DOCTYPE declaration, so no entity is expanded at all. One detail found on the way: the JDK validator accepts the two ACCESS_EXTERNAL properties when they are set but does not return them when asked, so the test checks the secure-processing feature and that a DOCTYPE is refused.
+
+It goes in with the fixes PR that follows the v9 merge; I will link it here.
+```
+
+**#16 Two misleading helper names**
+
+```text
+Fair on both. Leaving it for a later cleanup.
+```
+
+**#17 Stable IDs for the open "with FIS" decisions**
+
+```text
+Reasonable and cheap. Leaving it for a later cleanup.
+```
+
+**#18 GrpHdr/CreDtTm from the saga start time**
+
+```text
+Agree the clock is a stand-in. The library receives only SDPPayload, and sagaStartTimestamp sits on the envelope two levels above it, so the caller has to pass the value in. Once it is passed, the mapping change is small and applies to v9 and v11 together, because v9 is written from the v11 message. Two facts to keep in view: the FIS business header takes its creation date from GrpHdr/CreDtTm by default, so it follows the same value; and the request Wire II receives from PayX has to carry sagaStartTimestamp, which I am checking.
+```
+
+---
+
+## 3. Pull request for the fixes
+
+**Title:** No field values in errors; one hardened schema check (#12, #13, #14, #15)
+
+**Description:**
+
+```text
+Closes #12, #13, #14, #15.
+
+What changes
+- A message that breaks the schema is reported by the path of the element and the rule it breaks, one problem per violation. Nothing of the validator's own text is passed on and its exception is not chained. New: common/SchemaCheck, used by SchemaCheckedXml (both pain.001 versions) and by FisJsonConverter.
+- Schemas are loaded, and validators and XML readers created, in one place with secure processing on, no external DTD or schema, and no DOCTYPE. New: common/XsdSchemas.
+- MappingException and FisJsonConversionException never have a cause. The constructors that took one are removed. Five places that chained a JDK exception now report the path and the rule only.
+- The three FIS JSON messages for a value of the wrong kind no longer end with the value.
+
+What a caller notices
+- The text of a schema error. Before: "Document: pain.001.001.09 message is not schema-valid: cvc-pattern-valid: Value '...' is not facet-valid ...". Now: "Document/CstmrCdtTrfInitn/PmtInf/CdtTrfTxInf/CdtrAcct/Id/IBAN: pain.001.001.09 message is not schema-valid: does not match the pattern the schema requires (cvc-pattern-valid)". The phrase "is not schema-valid" and the names of expected elements are still there.
+- getCause() is null on both exceptions.
+- Nothing else: the XML and the FIS JSON are the same bytes, and all 204 earlier tests pass unchanged.
+
+Tests
+- 231 pass (27 new): SchemaCheckTest, NoValueInErrorsTest, four cases in FisJsonConverterTest. The new tests print the whole exception, with stack trace and causes, and check the refused value is not in it.
+
+Files
+- New: common/SchemaCheck.java, common/XsdSchemas.java; tests common/SchemaCheckTest.java, common/Printed.java, pain001/NoValueInErrorsTest.java
+- Changed: common/SchemaCheckedXml.java, common/MappingException.java, common/Amounts.java, common/IsoDates.java, common/PaymentObjectReader.java, util/WireMapperCommon.java, fis/FisJsonConverter.java, fis/FisJsonConversionException.java; tests common/PaymentObjectReaderTest.java, fis/FisJsonConverterTest.java; README.md, docs/pain001-v9.md
+```
+
+---
+
+## How to apply at work
+
+1. Check out the v9 branch (or main, once v9 is merged) and create a branch for the fixes.
+2. Unpack `bank-wire-object-mapper-review-fixes-changed-files.zip` at the root of the repository. It holds 17 files with their paths: 12 replace existing files and 5 are new.
+3. Run `./gradlew clean build`. Expect 231 tests.
+4. Run the SonarQube scan in the pipeline before asking for review. It was not run for these changes.
