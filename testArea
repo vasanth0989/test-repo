@@ -1,15 +1,1 @@
-@rahul.patel9 thanks for the review and for filing these.
-
-CreDtTm: no different thought in the v11 review. It is the clock today only because SDPPayload has no timestamp, and the inventory doc already lists that as a gap. sagaStartTimestamp sits on the envelope, two levels above what the library receives, so the mapper cannot read it today and the caller has to pass it in. Once the value is passed the mapping change is small, and v9 and v11 get it together because v9 is written from the v11 message. The FIS header takes its creation date from CreDtTm, so it follows the same value. I am checking that the request Wire II receives from PayX carries sagaStartTimestamp and will note it on GitHub issue 18.
-
-GitHub issues (12 to 18): I went through all seven.
-- Issues 12, 13, 14 and 15 are real and I have them fixed with tests (231 tests pass, 27 new). Please do not start on these.
-- Issues 16 and 17 are fair points, I am leaving them for a later cleanup.
-- Issue 18 is the CreDtTm point above, no code yet.
-
-Merge: v11 and the FIS JSON were still in an open PR, so I am closing that one and raising a single PR with v11, the FIS JSON and v9 into develop. Once it is in, the fixes follow as a second PR that closes issues 12 to 15, with you as reviewer.
-
-Your divergence list in this thread (points 1 to 10):
-- Point 7 (IBAN selector) is not a mismatch, this repo takes both "IBAN" and "I".
-- Point 6 (CreDtTm) is the same thing as GitHub issue 18, so it is tracked there.
-- The other points: since you have accepted most of them, nothing changes on this side for now. Tell me which ones you want reworked and I will take them one by one; we can pull Cameron in if one of them needs it.
+cut -d',' -f1 input.txt | tr -d '"'
