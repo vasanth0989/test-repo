@@ -1,31 +1,25 @@
-#!/usr/bin/env bash
-set -euo pipefail
+Structured vs hybrid address, and how it goes to the FIS JSON
 
-if [[ $# -ne 3 ]]; then
-  echo "Usage: $0 file1 file2 output_file" >&2
-  exit 1
-fi
+Structured address: only the granular fields (streetName, buildingNumber, buildingName, floor, room, department, subDepartment, postalBox, postalCode, city, townLocationName, districtName, stateCode, countryCode). addressLine1 and addressLine2 are not allowed.
 
-file1=$1
-file2=$2
-output=$3
+Hybrid address: the same granular fields plus addressLine1 and addressLine2. city and countryCode are required, the two lines are optional (70 characters each), no third line.
 
-[[ -r "$file1" && -r "$file2" ]] || {
-  echo "Error: both input files must be readable." >&2
-  exit 1
-}
+FIS JSON: there is no addressLine1 or addressLine2. There is one field, addressLine, which is a list. The two lines go into that list in order.
 
-if [[ "$output" == "$file1" || "$output" == "$file2" ||
-      "$output" -ef "$file1" || "$output" -ef "$file2" ]]; then
-  echo "Error: output must not overwrite either input file." >&2
-  exit 1
-fi
+Mapping to FIS postalAddress:
+- addressLine1, addressLine2 -> addressLine: ["line 1", "line 2"]
+- city -> townName
+- countryCode -> country
+- stateCode -> countrySubDivision
+- postalCode -> postCode
+- postalBox -> postBox
+- streetName, buildingNumber, buildingName, floor, room, department, subDepartment, townLocationName, districtName -> same name
 
-awk -F '|' '
-  { sub(/\r$/, "") }
-  FILENAME == ARGV[1] {
-    if (NF >= 2) seen[$1 "|" $2] = 1
-    next
-  }
-  NF >= 2 && !(($1 "|" $2) in seen) { print }
-' "$file2" "$file1" > "$output"
+Example, hybrid with only lines, city and country:
+"postalAddress": { "townName": "McLean", "country": "US", "addressLine": ["1680 Capital One Drive", "Suite 100"] }
+
+An empty line is left out. A structured address has no addressLine at all.
+
+The mapper already does this, so no change is needed.
+
+Open question for FIS: does OPF accept address lines and structured fields together on one address? The sample requests show addresses with lines only.
