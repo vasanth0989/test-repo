@@ -1,1 +1,31 @@
-cut -d',' -f1 input.txt | tr -d '"'
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 3 ]]; then
+  echo "Usage: $0 file1 file2 output_file" >&2
+  exit 1
+fi
+
+file1=$1
+file2=$2
+output=$3
+
+[[ -r "$file1" && -r "$file2" ]] || {
+  echo "Error: both input files must be readable." >&2
+  exit 1
+}
+
+if [[ "$output" == "$file1" || "$output" == "$file2" ||
+      "$output" -ef "$file1" || "$output" -ef "$file2" ]]; then
+  echo "Error: output must not overwrite either input file." >&2
+  exit 1
+fi
+
+awk -F '|' '
+  { sub(/\r$/, "") }
+  FILENAME == ARGV[1] {
+    if (NF >= 2) seen[$1 "|" $2] = 1
+    next
+  }
+  NF >= 2 && !(($1 "|" $2) in seen) { print }
+' "$file2" "$file1" > "$output"
