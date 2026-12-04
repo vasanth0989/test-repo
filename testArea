@@ -1,10 +1,10 @@
-Structured vs hybrid address, and how it goes to the FIS JSON
+Structured vs hybrid address -> FIS JSON
 
-Structured address: only the granular fields (streetName, buildingNumber, buildingName, floor, room, department, subDepartment, postalBox, postalCode, city, townLocationName, districtName, stateCode, countryCode). addressLine1 and addressLine2 are not allowed.
+Structured: granular fields only (streetName, city, countryCode etc). addressLine1/2 not allowed.
 
-Hybrid address: the same granular fields plus addressLine1 and addressLine2. city and countryCode are required, the two lines are optional (70 characters each), no third line.
+Hybrid: same granular fields plus addressLine1 and addressLine2. city and countryCode required, lines optional (70 chars each), no third line.
 
-FIS JSON: there is no addressLine1 or addressLine2. There is one field, addressLine, which is a list. The two lines go into that list in order.
+FIS JSON has no addressLine1/addressLine2. It has one list, addressLine; the two lines go into it in order.
 
 Mapping to FIS postalAddress:
 - addressLine1, addressLine2 -> addressLine: ["line 1", "line 2"]
@@ -13,13 +13,11 @@ Mapping to FIS postalAddress:
 - stateCode -> countrySubDivision
 - postalCode -> postCode
 - postalBox -> postBox
-- streetName, buildingNumber, buildingName, floor, room, department, subDepartment, townLocationName, districtName -> same name
+- other granular fields -> same name
 
-Example, hybrid with only lines, city and country:
-"postalAddress": { "townName": "McLean", "country": "US", "addressLine": ["1680 Capital One Drive", "Suite 100"] }
+Example:
+"postalAddress": {"townName": "McLean", "country": "US", "addressLine": ["1680 Capital One Drive", "Suite 100"]}
 
-An empty line is left out. A structured address has no addressLine at all.
+Mapper already does this, no change needed.
 
-The mapper already does this, so no change is needed.
-
-Open question for FIS: does OPF accept address lines and structured fields together on one address? The sample requests show addresses with lines only.
+Open for FIS: does OPF accept lines and structured fields together on one address?
