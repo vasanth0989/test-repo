@@ -1,0 +1,1503 @@
+{
+  "info": {
+    "name": "bank-wire-rail-ii-api",
+    "description": "Requests for every operation of the Wire Payment Initiation definition, against the application started with ./gradlew bootRun. Run the folder \"1. One wire, start to finish\" in order: it keeps the wireTransactionId and the leaseId for the later requests. Every request checks the status code it expects.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "clientSessionId",
+      "value": "a1b2c3d4-5e6f-7890-abcd-ef1234567890"
+    },
+    {
+      "key": "clientTransactionId",
+      "value": "PAYX-20261201-000482"
+    },
+    {
+      "key": "wireTransactionId",
+      "value": ""
+    },
+    {
+      "key": "leaseId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. One wire, start to finish",
+      "item": [
+        {
+          "name": "1. Initiate a wire",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 202', function () { pm.response.to.have.status(202); });",
+                  "pm.test('returns a wireTransactionId', function () {",
+                  "    pm.collectionVariables.set('wireTransactionId', pm.response.json().wireTransactionId);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "A valid customer transfer. A new clientTransactionId is made for every run and the wireTransactionId of the answer is kept for the next requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 2500.0,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "2. Read its status (DUE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('is waiting', function () { pm.expect(pm.response.json().paymentStatus).to.eql('DUE'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments/{{wireTransactionId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "3. Send the same wire again (same id back)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 202', function () { pm.response.to.have.status(202); });",
+                  "pm.test('same wireTransactionId', function () { pm.expect(pm.response.json().wireTransactionId).to.eql(pm.collectionVariables.get('wireTransactionId')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "Idempotent on clientTransactionId: the first answer is returned.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 2500.0,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "4. Same reference, different amount (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 2600.0,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "5. Mark reported too early (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments/{{wireTransactionId}}",
+            "description": "Refused while the wire is not final.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isStatusReported\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "6. Acquire the lease (GRANTED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('the lease is granted', function () {",
+                  "    var lease = pm.response.json();",
+                  "    pm.expect(lease.leaseDecision).to.eql('GRANTED');",
+                  "    pm.collectionVariables.set('leaseId', lease.leaseId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments/{{wireTransactionId}}/leases",
+            "description": "The answer carries the stored request, a leaseId and an attemptId.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leaseOwnerId\": \"submitter-1\",\n  \"regionCode\": \"us-east-1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "7. Record the outcome (ACCEPTED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('is accepted', function () { pm.expect(pm.response.json().paymentStatus).to.eql('ACCEPTED'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments/{{wireTransactionId}}/outcome",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leaseId\": \"{{leaseId}}\",\n  \"outcomeStatus\": \"ACCEPTED\",\n  \"dependencyName\": \"OPF\",\n  \"railResponseCode\": \"202\",\n  \"railResponseDescription\": \"Accepted\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "8. Acquire the lease again (FINAL_NOT_REPORTED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('final, to report', function () { pm.expect(pm.response.json().leaseDecision).to.eql('FINAL_NOT_REPORTED'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments/{{wireTransactionId}}/leases",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leaseOwnerId\": \"submitter-1\",\n  \"regionCode\": \"us-east-1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "9. Mark the status as reported",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('is reported', function () { pm.expect(pm.response.json().isStatusReported).to.eql(true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments/{{wireTransactionId}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isStatusReported\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "10. Acquire the lease once more (REFUSED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('refused', function () { pm.expect(pm.response.json().leaseRefusalReason).to.eql('FINAL_AND_REPORTED'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments/{{wireTransactionId}}/leases",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leaseOwnerId\": \"submitter-1\",\n  \"regionCode\": \"us-east-1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "11. Ask for a replay of a finished wire (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments/{{wireTransactionId}}/dispatches",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestedByUserId\": \"EMP-33210\",\n  \"dispatchReasonText\": \"Payment engine outage resolved\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Other valid wires",
+      "item": [
+        {
+          "name": "Bank transfer with a BIC and an intermediary bank",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 202', function () { pm.response.to.have.status(202); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 2500.0,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"BTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"swiftBankIdentifierCode\": \"CHASUS33\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    },\n    \"firstIntermediaryBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"026009593\"\n    },\n    \"bankToBank\": \"/BNF/ADDITIONAL BENEFICIARY INSTRUCTIONS\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Instructed amount with an exchange rate, no transactionAmount",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 202', function () { pm.response.to.have.status(202); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    },\n    \"exchangeRate\": {\n      \"instructedAmount\": 12500.0,\n      \"foreignExchangeCurrencyCode\": \"EUR\",\n      \"exchangeRate\": \"1.0875\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Plain application/json is accepted too",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 202', function () { pm.response.to.have.status(202); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 2500.0,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Requests that are refused",
+      "item": [
+        {
+          "name": "Required property missing: payee city (400, id 101)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('names the property', function () { pm.expect(pm.response.text()).to.include('exchangeObject.payee.address.city is required.'); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 2500.0,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Required block missing: optionalHeaderInfo (400, id 101)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('names the property', function () { pm.expect(pm.response.text()).to.include('exchangeObject.optionalHeaderInfo is required.'); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 2500.0,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Pattern: endToEndId with a dash (400, id 103)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('names the property', function () { pm.expect(pm.response.text()).to.include('exchangeObject.endToEndId'); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "The answer names the property and the pattern, and does not repeat the value.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E-2026-0001\",\n    \"transactionAmount\": 2500.0,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Length: payee name over 140 characters (400, id 103)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('names the property', function () { pm.expect(pm.response.text()).to.include('exchangeObject.payee.accountName'); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 2500.0,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Amount out of bounds (400, id 102)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('names the property', function () { pm.expect(pm.response.text()).to.include('exchangeObject.transactionAmount'); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 99999999999.99,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Amount with three decimals (400, id 102)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('names the property', function () { pm.expect(pm.response.text()).to.include('exchangeObject.transactionAmount'); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 2500.005,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Unknown code: paymentTypeCode (400, id 103)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('names the property', function () { pm.expect(pm.response.text()).to.include('paymentTypeCode'); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 2500.0,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"XXXX\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Property the definition does not list: checkNumber (400, id 103)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('names the property', function () { pm.expect(pm.response.text()).to.include('checkNumber'); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 2500.0,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    },\n    \"checkNumber\": \"001245\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "No amount and no exchange rate (400, id 101)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('names the property', function () { pm.expect(pm.response.text()).to.include('exchangeObject.transactionAmount is required'); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Bank with a clearing system but no code (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('names the property', function () { pm.expect(pm.response.text()).to.include('exchangeObject.payeeBank.swiftBankIdentifierCode is required'); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 2500.0,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "US routing number that is not nine digits (400, id 103)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('names the property', function () { pm.expect(pm.response.text()).to.include('exchangeObject.payeeBank.bankCode must be nine digits for USABA'); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 2500.0,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"02100002\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Account number without its type (400, id 103)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('names the property', function () { pm.expect(pm.response.text()).to.include('exchangeObject.payee.accountIdType is required with accountNumber'); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 2500.0,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Timestamp that is not a date-time (400, id 103)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('names the property', function () { pm.expect(pm.response.text()).to.include('sagaStartTimestamp'); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01 14:32\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 2500.0,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "No Client-Session-Id header (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clientTransactionId', 'PAYX-' + Date.now());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentLifecycleId\": \"6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90\",\n  \"exchangeObjectId\": \"9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e\",\n  \"sagaType\": \"WIRE-OUTBOUND\",\n  \"sagaStartTimestamp\": \"2026-12-01T14:32:05.446981Z\",\n  \"exchangeObject\": {\n    \"clientTransactionId\": \"{{clientTransactionId}}\",\n    \"endToEndId\": \"E2E20261201000482\",\n    \"transactionAmount\": 2500.0,\n    \"currencyCode\": \"USD\",\n    \"valueDate\": \"2026-12-01\",\n    \"paymentTypeCode\": \"CTRC\",\n    \"paymentType\": \"FRB\",\n    \"chargedTo\": \"SHAR\",\n    \"payer\": {\n      \"accountName\": \"Acme Manufacturing LLC\",\n      \"accountNumber\": \"4417123456789113\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"addressLine1\": \"1680 Capital One Drive\",\n        \"city\": \"McLean\",\n        \"stateCode\": \"VA\",\n        \"postalCode\": \"22102\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payee\": {\n      \"accountName\": \"Maria Garcia\",\n      \"accountNumber\": \"000123456789\",\n      \"accountIdType\": \"D\",\n      \"address\": {\n        \"streetName\": \"Main Street\",\n        \"buildingNumber\": \"200\",\n        \"city\": \"Chicago\",\n        \"stateCode\": \"IL\",\n        \"postalCode\": \"60601\",\n        \"countryCode\": \"US\"\n      }\n    },\n    \"payeeBank\": {\n      \"bankSystemIdentifier\": \"USABA\",\n      \"bankCode\": \"021000021\",\n      \"bankName\": \"Example Bank N.A.\"\n    },\n    \"remitterInfo\": {\n      \"unstructuredInfo\": \"INVOICE 4471 NOVEMBER SERVICES\"\n    },\n    \"optionalHeaderInfo\": {\n      \"senderMemberId\": \"MP-ACQ\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Status of a wire that does not exist (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments/00000000-0000-4000-8000-000000000000",
+            "description": ""
+          }
+        },
+        {
+          "name": "Outcome with a lease that is not the current one (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/wire-payments/{{wireTransactionId}}/outcome",
+            "description": "Run the walk-through first, so that the wireTransactionId exists.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leaseId\": \"00000000-0000-4000-8000-000000000001\",\n  \"outcomeStatus\": \"ACCEPTED\",\n  \"dependencyName\": \"OPF\",\n  \"railResponseCode\": \"202\",\n  \"railResponseDescription\": \"Accepted\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Breaker",
+      "item": [
+        {
+          "name": "Record a passing path check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/dependency-breakers/OPF/checks",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"regionCode\": \"us-west-2\",\n  \"checkResult\": \"PASS\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Open a breaker by hand",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('is open', function () { pm.expect(pm.response.json().breakerState).to.eql('OPEN'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/dependency-breakers/OPF",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"regionCode\": \"us-west-2\",\n  \"breakerState\": \"OPEN\",\n  \"requestedByUserId\": \"EMP-33210\",\n  \"changeReasonText\": \"Planned maintenance of the payment engine\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Close it again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/dependency-breakers/OPF",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"regionCode\": \"us-west-2\",\n  \"breakerState\": \"CLOSED\",\n  \"requestedByUserId\": \"EMP-33210\",\n  \"changeReasonText\": \"Maintenance finished\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Unknown dependency (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Client-Session-Id",
+                "value": "{{clientSessionId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json;v=1"
+              }
+            ],
+            "url": "{{baseUrl}}/private/8372985/retail/wire/dependency-breakers/SWIFT/checks",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"regionCode\": \"us-west-2\",\n  \"checkResult\": \"PASS\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1395 @@
+openapi: 3.0.3
+info:
+  title: Wire Payment Initiation
+  version: '1.0'
+  description: |
+    Internal only: no client calls this directly. The Bank Wire Integration service calls it to hand an
+    outbound wire from Payment Exchange to the wire rail.
+
+    What happens to a wire:
+
+    1. `initiateWirePayment` validates the request, stores it and answers `202` with a wire transaction id.
+       Nothing has been sent to the payment engine at that point.
+    2. The submission service takes a lease on the stored wire, maps it to `pain.001.001.11`, converts it to
+       JSON and sends it to PaymentInfrastructureEngine.
+    3. The submission service records the outcome of each attempt, reports the final status to Payment
+       Exchange and marks the wire as reported.
+    4. `getWirePayment` reads the status at any time.
+
+    The request carries only the fields a wire needs. A property this definition does not list is
+    rejected. `pain.001.001.11` is the one message version used by this definition.
+
+    Operations tagged "Wire Payment Processing" and "Dependency Breaker" are for the submission service
+    and for operators only.
+  contact:
+    name: Business Application PAYMENTSINFRASTRUCTUREENGINE ASV
+    email: dfs-opf-convergence-ep-prod-tech-collab@capitalone.com
+servers:
+  - url: https://api-internal.cloud.capitalone.com
+    description: Replace with the environment-specific HTTPS host
+tags:
+  - name: Wire Payment Initiation
+    description: Hand over an outbound wire and read where it stands
+  - name: Wire Payment Processing
+    description: Used by the submission service while it sends a stored wire, and by operators to replay one
+  - name: Dependency Breaker
+    description: The circuit breaker kept per downstream dependency and region
+security:
+  - ClientSessionAuth: []
+paths:
+  /private/8372985/retail/wire/wire-payments:
+    post:
+      tags: [Wire Payment Initiation]
+      operationId: initiateWirePayment
+      summary: Initiate an outbound wire payment
+      description: |
+        Validates and stores a domestic or international outbound wire and answers `202`. The wire is sent
+        to PaymentInfrastructureEngine afterwards; its status is read with `getWirePayment` and reported
+        to Payment Exchange when it is final.
+
+        This operation is idempotent on `exchangeObject.clientTransactionId`. Sending the same wire again
+        returns the first answer and stores nothing new, so a retry after a timeout or a `5xx` is safe.
+        The same `clientTransactionId` with different content is answered `409`.
+      parameters:
+        - $ref: '#/components/parameters/ClientSessionId'
+      requestBody:
+        required: true
+        content:
+          application/json;v=1:
+            schema:
+              $ref: '#/components/schemas/WirePaymentRequest'
+            examples:
+              customerTransfer:
+                summary: A domestic customer transfer
+                value:
+                  paymentLifecycleId: 6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90
+                  exchangeObjectId: 9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e
+                  sagaType: WIRE-OUTBOUND
+                  sagaStartTimestamp: '2026-12-01T14:32:05.446981Z'
+                  exchangeObject:
+                    clientTransactionId: PAYX-20261201-000482
+                    endToEndId: E2E20261201000482
+                    transactionAmount: 2500.00
+                    currencyCode: USD
+                    valueDate: '2026-12-01'
+                    paymentTypeCode: CTRC
+                    paymentType: FRB
+                    chargedTo: SHAR
+                    payer:
+                      accountName: Acme Manufacturing LLC
+                      accountNumber: '4417123456789113'
+                      accountIdType: D
+                      address:
+                        addressLine1: 1680 Capital One Drive
+                        city: McLean
+                        stateCode: VA
+                        postalCode: '22102'
+                        countryCode: US
+                    payee:
+                      accountName: Maria Garcia
+                      accountNumber: '000123456789'
+                      accountIdType: D
+                      address:
+                        streetName: Main Street
+                        buildingNumber: '200'
+                        city: Chicago
+                        stateCode: IL
+                        postalCode: '60601'
+                        countryCode: US
+                    payeeBank:
+                      bankSystemIdentifier: USABA
+                      bankCode: '021000021'
+                      bankName: Example Bank N.A.
+                    remitterInfo:
+                      unstructuredInfo: INVOICE 4471 NOVEMBER SERVICES
+                    optionalHeaderInfo:
+                      senderMemberId: MP-ACQ
+      responses:
+        '202':
+          description: The wire payment request was accepted and stored. It has not been sent yet.
+          headers:
+            Location:
+              description: Where the status of this wire payment is read
+              schema:
+                type: string
+                example: /private/8372985/retail/wire/wire-payments/0f8fad5b-d9cb-469f-a165-70867728950e
+          content:
+            application/json;v=1:
+              schema:
+                $ref: '#/components/schemas/WirePaymentAcknowledgement'
+        '200':
+          description: The same wire payment was sent before and is already final. `paymentStatus` is its final status.
+          content:
+            application/json;v=1:
+              schema:
+                $ref: '#/components/schemas/WirePaymentAcknowledgement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The same `clientTransactionId` was sent before with different content. Not retryable.
+          content:
+            application/json;v=1:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                id: 409
+                developerText: The clientTransactionId was used before with different content.
+                isRetryable: false
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /private/8372985/retail/wire/wire-payments/{wireTransactionId}:
+    get:
+      tags: [Wire Payment Initiation]
+      operationId: getWirePayment
+      summary: Read the status of a wire payment
+      description: Returns where the wire payment stands. Safe to repeat.
+      parameters:
+        - $ref: '#/components/parameters/ClientSessionId'
+        - $ref: '#/components/parameters/WireTransactionId'
+      responses:
+        '200':
+          description: The wire payment and its status.
+          content:
+            application/json;v=1:
+              schema:
+                $ref: '#/components/schemas/WirePaymentStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    patch:
+      tags: [Wire Payment Processing]
+      operationId: markWirePaymentStatusReported
+      summary: Mark the final status as reported
+      description: |
+        Called by the submission service after Payment Exchange took the final status. Safe to repeat.
+        Refused with `409` while the wire payment is not final.
+      parameters:
+        - $ref: '#/components/parameters/ClientSessionId'
+        - $ref: '#/components/parameters/WireTransactionId'
+      requestBody:
+        required: true
+        content:
+          application/json;v=1:
+            schema:
+              $ref: '#/components/schemas/WirePaymentStatusReportedRequest'
+      responses:
+        '200':
+          description: The wire payment is marked as reported.
+          content:
+            application/json;v=1:
+              schema:
+                $ref: '#/components/schemas/WirePaymentStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /private/8372985/retail/wire/wire-payments/{wireTransactionId}/leases:
+    post:
+      tags: [Wire Payment Processing]
+      operationId: acquireWirePaymentLease
+      summary: Acquire the lease to send a wire payment
+      description: |
+        Called by the submission service every time it takes a wire payment from the queue. Only the holder
+        of a granted lease may send the wire. The answer is always `200`; `leaseDecision` says what to do:
+
+        - `GRANTED`: send it. The stored request and a new `attemptId` are returned. The lease lasts two minutes.
+        - `FINAL_NOT_REPORTED`: do not send. The wire is final; report the returned status to Payment Exchange.
+        - `REFUSED`: do not send. `leaseRefusalReason` says why.
+
+        Not idempotent: each grant counts as one attempt.
+      parameters:
+        - $ref: '#/components/parameters/ClientSessionId'
+        - $ref: '#/components/parameters/WireTransactionId'
+      requestBody:
+        required: true
+        content:
+          application/json;v=1:
+            schema:
+              $ref: '#/components/schemas/WirePaymentLeaseRequest'
+      responses:
+        '200':
+          description: The lease decision.
+          content:
+            application/json;v=1:
+              schema:
+                $ref: '#/components/schemas/WirePaymentLease'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /private/8372985/retail/wire/wire-payments/{wireTransactionId}/outcome:
+    put:
+      tags: [Wire Payment Processing]
+      operationId: recordWirePaymentOutcome
+      summary: Record the outcome of a send attempt
+      description: |
+        Called by the submission service once per attempt, after PaymentInfrastructureEngine or the
+        detokenization service answered or failed. Updates the status, releases the lease and updates the
+        breaker of the dependency. Safe to repeat with the same `leaseId`. A `leaseId` that is not the
+        current one is answered `409`.
+      parameters:
+        - $ref: '#/components/parameters/ClientSessionId'
+        - $ref: '#/components/parameters/WireTransactionId'
+      requestBody:
+        required: true
+        content:
+          application/json;v=1:
+            schema:
+              $ref: '#/components/schemas/WirePaymentOutcomeRequest'
+      responses:
+        '200':
+          description: The outcome is recorded.
+          content:
+            application/json;v=1:
+              schema:
+                $ref: '#/components/schemas/WirePaymentStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /private/8372985/retail/wire/wire-payments/{wireTransactionId}/dispatches:
+    post:
+      tags: [Wire Payment Processing]
+      operationId: requestWirePaymentDispatch
+      summary: Request that a parked wire payment is sent again
+      description: |
+        For operators. Puts a parked wire payment back in line with a new deadline. Refused with `409` when
+        the wire payment is final and reported.
+      parameters:
+        - $ref: '#/components/parameters/ClientSessionId'
+        - $ref: '#/components/parameters/WireTransactionId'
+      requestBody:
+        required: true
+        content:
+          application/json;v=1:
+            schema:
+              $ref: '#/components/schemas/WirePaymentDispatchRequest'
+      responses:
+        '202':
+          description: The wire payment will be sent again.
+          content:
+            application/json;v=1:
+              schema:
+                $ref: '#/components/schemas/WirePaymentStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /private/8372985/retail/wire/dependency-breakers/{dependencyName}:
+    put:
+      tags: [Dependency Breaker]
+      operationId: setDependencyBreakerState
+      summary: Open or close a breaker by hand
+      description: For operators, for maintenance or to force a state. Audited. Safe to repeat.
+      parameters:
+        - $ref: '#/components/parameters/ClientSessionId'
+        - $ref: '#/components/parameters/DependencyName'
+      requestBody:
+        required: true
+        content:
+          application/json;v=1:
+            schema:
+              $ref: '#/components/schemas/DependencyBreakerStateRequest'
+      responses:
+        '200':
+          description: The breaker after the change.
+          content:
+            application/json;v=1:
+              schema:
+                $ref: '#/components/schemas/DependencyBreaker'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /private/8372985/retail/wire/dependency-breakers/{dependencyName}/checks:
+    post:
+      tags: [Dependency Breaker]
+      operationId: recordDependencyCheck
+      summary: Record the result of a path check
+      description: |
+        Called by the submission service after it checked that the dependency can be reached from its
+        region. A pass keeps the region proven; repeated failures open the breaker.
+      parameters:
+        - $ref: '#/components/parameters/ClientSessionId'
+        - $ref: '#/components/parameters/DependencyName'
+      requestBody:
+        required: true
+        content:
+          application/json;v=1:
+            schema:
+              $ref: '#/components/schemas/DependencyCheckRequest'
+      responses:
+        '200':
+          description: The breaker after the check.
+          content:
+            application/json;v=1:
+              schema:
+                $ref: '#/components/schemas/DependencyBreaker'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+components:
+  securitySchemes:
+    ClientSessionAuth:
+      type: apiKey
+      in: header
+      name: Client-Session-Id
+      description: Identifies the calling session. Mutual TLS between the services applies in addition.
+  parameters:
+    ClientSessionId:
+      name: Client-Session-Id
+      in: header
+      required: true
+      description: Identifies the calling session; repeated in the logs
+      schema:
+        type: string
+        format: uuid
+      example: a1b2c3d4-5e6f-7890-abcd-ef1234567890
+    WireTransactionId:
+      name: wireTransactionId
+      in: path
+      required: true
+      description: The identifier returned when the wire payment was accepted
+      schema:
+        type: string
+        format: uuid
+      example: 0f8fad5b-d9cb-469f-a165-70867728950e
+    DependencyName:
+      name: dependencyName
+      in: path
+      required: true
+      description: The downstream dependency the breaker protects
+      schema:
+        $ref: '#/components/schemas/DependencyName'
+  responses:
+    BadRequest:
+      description: |
+        The request is not valid. Not retryable without a change.
+
+        | id | Meaning |
+        |---|---|
+        | 101 | A required property or header is missing |
+        | 102 | The value of `transactionAmount` or `instructedAmount` is out of bounds |
+        | 103 | Request validation error: a format, a length, a pattern, an unknown property or a rule between properties |
+
+        `errorDetails` has one entry per finding. An entry names the property and the rule and never
+        repeats the value that was sent.
+      content:
+        application/json;v=1:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            id: 103
+            developerText: Request Validation Error.
+            isRetryable: false
+            errorDetails:
+              - id: 101
+                developerText: exchangeObject.payee.address.city is required.
+    Unauthorized:
+      description: The `Client-Session-Id` header is missing or could not be authenticated.
+      content:
+        application/json;v=1:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            id: 401
+            developerText: Client-Session-Id could not be authenticated.
+            isRetryable: false
+    Forbidden:
+      description: The caller is not authorized to perform this operation.
+      content:
+        application/json;v=1:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            id: 403
+            developerText: Caller is not authorized to perform this operation.
+            isRetryable: false
+    NotFound:
+      description: There is no wire payment with this identifier.
+      content:
+        application/json;v=1:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            id: 404
+            developerText: No wire payment was found for the wireTransactionId.
+            isRetryable: false
+    Conflict:
+      description: The wire payment is not in a state that allows this operation. Not retryable as it is.
+      content:
+        application/json;v=1:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            id: 409
+            developerText: The leaseId is not the current lease of the wire payment.
+            isRetryable: false
+    InternalServerError:
+      description: The service failed. A retry of the same request is safe on every operation except `acquireWirePaymentLease`.
+      content:
+        application/json;v=1:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            id: 500
+            developerText: The API encountered an error while attempting to handle the request.
+            isRetryable: true
+    ServiceUnavailable:
+      description: The service is temporarily unavailable. Retry after the time in `Retry-After`.
+      headers:
+        Retry-After:
+          description: Seconds to wait before the next try
+          schema:
+            type: integer
+            example: 30
+      content:
+        application/json;v=1:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            id: 503
+            developerText: Service unavailable.
+            isRetryable: true
+  schemas:
+    WirePaymentRequest:
+      type: object
+      description: What Payment Exchange hands over for one outbound wire.
+      additionalProperties: false
+      required: [paymentLifecycleId, exchangeObjectId, sagaType, sagaStartTimestamp, exchangeObject]
+      properties:
+        paymentLifecycleId:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Identifies the payment across its whole life in Payment Exchange. Sent back with the status.
+          example: 6f1c2a5e-0b7d-4c1e-9a3f-2d8b7e4c1a90
+        exchangeObjectId:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Identifies this version of the payment object. Sent back with the status.
+          example: 9a3f2d8b-7e4c-4a90-8f1c-2a5e0b7d4c1e
+        sagaType:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: The payment flow this wire belongs to.
+          example: WIRE-OUTBOUND
+        sagaStartTimestamp:
+          type: string
+          format: date-time
+          description: When Payment Exchange took the payment in, RFC 3339 in UTC. It becomes the creation time of the pain.001 message.
+          example: '2026-12-01T14:32:05.446981Z'
+        exchangeObject:
+          $ref: '#/components/schemas/WirePayment'
+    WirePayment:
+      type: object
+      description: |
+        The payment object, cut to the fields a wire needs. The property names are those of the payment
+        object, so the same object is mapped to pain.001 and sent back with the status unchanged.
+
+        Rules between properties, checked by the service:
+
+        - Either `transactionAmount` (greater than zero) with `currencyCode`, or `exchangeRate` with
+          `instructedAmount` (greater than zero) and `foreignExchangeCurrencyCode`.
+        - A bank needs `swiftBankIdentifierCode`, or `bankSystemIdentifier` with `bankCode`.
+        - A party carries `identificationNumber` or `organizationIdentificationNumber`, never both, and
+          each with its type.
+        - `payer` and `payee` need `accountNumber` with `accountIdType`, unless an identification number
+          or a `bankIdentifierCode` is given.
+      additionalProperties: false
+      required: [clientTransactionId, endToEndId, paymentTypeCode, paymentType, payer, payee, payeeBank, optionalHeaderInfo]
+      properties:
+        clientTransactionId:
+          type: string
+          minLength: 1
+          maxLength: 35
+          pattern: '^[0-9a-zA-Z/\-?:().,''+ ]+$'
+          description: The sender's reference from the initiating system. Unique and never reused; the wire is idempotent on it.
+          example: PAYX-20261201-000482
+        endToEndId:
+          type: string
+          minLength: 1
+          maxLength: 35
+          pattern: '^[a-zA-Z0-9]+$'
+          description: End-to-end identification, carried unchanged to the beneficiary (pain.001 EndToEndId).
+          example: E2E20261201000482
+        instructionId:
+          type: string
+          minLength: 1
+          maxLength: 35
+          pattern: '^[0-9a-zA-Z/\-?:().,''+ ]+$'
+          description: Instruction identification (pain.001 InstrId). Optional.
+          example: INSTR2026120100931
+        swiftEndToEndTransactionReference:
+          type: string
+          format: uuid
+          description: The unique end-to-end transaction reference (UETR) of the wire, when the sender supplies one.
+          example: 0f8fad5b-d9cb-469f-a165-70867728950e
+        transactionAmount:
+          type: number
+          minimum: 0.01
+          maximum: 9999999999.99
+          multipleOf: 0.01
+          x-field-extra-annotation: '@jakarta.validation.constraints.Digits(integer = 10, fraction = 2)'
+          description: The amount of the wire in `currencyCode`, at most two decimals. Required and greater than zero unless `exchangeRate` is given.
+          example: 2500.00
+        currencyCode:
+          type: string
+          minLength: 3
+          maxLength: 3
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 alphabetic currency code of `transactionAmount`. Required with `transactionAmount`.
+          example: USD
+        valueDate:
+          type: string
+          format: date
+          description: The requested settlement date, RFC 3339 full-date (YYYY-MM-DD). Optional.
+          example: '2026-12-01'
+        paymentTypeCode:
+          type: string
+          description: |
+            The kind of wire: `CTRC` customer transfer, `BTRC` bank transfer, `DRC` customer drawdown
+            request, `DRB` bank drawdown request.
+          enum: [CTRC, BTRC, DRC, DRB]
+          example: CTRC
+        paymentType:
+          type: string
+          description: The network instruction type of the wire.
+          enum: [NOS, FRB]
+          example: FRB
+        chargedTo:
+          type: string
+          description: Who bears the charges (pain.001 ChargeBearer). Optional; nothing is defaulted.
+          enum: [DEBT, CRED, SHAR, SLEV]
+          example: SHAR
+        payer:
+          $ref: '#/components/schemas/PayerParty'
+        payee:
+          $ref: '#/components/schemas/PayeeParty'
+        initiatingParty:
+          $ref: '#/components/schemas/RelatedParty'
+        ultimateDebtor:
+          $ref: '#/components/schemas/RelatedParty'
+        ultimateCreditor:
+          $ref: '#/components/schemas/RelatedParty'
+        payerBank:
+          $ref: '#/components/schemas/Bank'
+        payeeBank:
+          $ref: '#/components/schemas/Bank'
+        firstIntermediaryBank:
+          $ref: '#/components/schemas/Bank'
+        secondaryIntermediaryBank:
+          $ref: '#/components/schemas/Bank'
+        bankToBank:
+          type: string
+          maxLength: 215
+          pattern: '^[0-9a-zA-Z/\-?:().,''+ !#$%&*=^_`{|}~";<>@\[\]\\]+$'
+          description: Free-form information from bank to bank.
+          example: /BNF/ADDITIONAL BENEFICIARY INSTRUCTIONS
+        remitterInfo:
+          $ref: '#/components/schemas/RemitterInfo'
+        exchangeRate:
+          $ref: '#/components/schemas/ExchangeRate'
+        supplementaryData:
+          $ref: '#/components/schemas/SupplementaryData'
+        optionalHeaderInfo:
+          $ref: '#/components/schemas/OptionalHeaderInfo'
+        domesticPayment:
+          $ref: '#/components/schemas/DomesticPayment'
+    PayerParty:
+      type: object
+      description: The party whose account is debited. `accountName` is required.
+      additionalProperties: false
+      required: [accountName]
+      properties:
+        accountName:
+          type: string
+          minLength: 1
+          maxLength: 140
+          pattern: '^[0-9a-zA-Z/\-?:().,''+ ]+$'
+          description: The name of the party as held on the account.
+          example: Maria Garcia
+        accountNumber:
+          type: string
+          minLength: 1
+          maxLength: 35
+          description: The account number, tokenized. Required with `accountIdType` unless an identification number or a `bankIdentifierCode` is given.
+          example: '000123456789'
+        accountIdType:
+          type: string
+          maxLength: 4
+          pattern: '^[0-9a-zA-Z]+$'
+          description: The type of `accountNumber`. Required with `accountNumber`.
+          example: D
+        currencyCode:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 alphabetic currency code of the account.
+          example: USD
+        bankIdentifierCode:
+          type: string
+          maxLength: 11
+          pattern: '^[0-9a-zA-Z]+$'
+          description: The BIC of the party, when the party is itself a financial institution.
+          example: CHASUS33
+        customerId:
+          type: string
+          maxLength: 35
+          pattern: '^[0-9a-zA-Z/\-?:().,''+ ]+$'
+          description: The customer identifier of the party at the sender.
+          example: CUST-5591234
+        sorId:
+          type: string
+          minLength: 2
+          maxLength: 3
+          description: Identifies the system of record of the account.
+          example: '27'
+        identificationNumber:
+          type: string
+          minLength: 1
+          maxLength: 35
+          description: An identification of a person, tokenized. Not together with `organizationIdentificationNumber`.
+          example: XXXXX4821
+        identificationNumberType:
+          type: string
+          description: The type of `identificationNumber`. Required with it.
+          enum: [ARNU, CCPT, CUST, DRLC, EMPL, NIDN, SOSE, TELE, TXID, POID, BANK]
+          example: TXID
+        organizationIdentificationNumber:
+          type: string
+          minLength: 1
+          maxLength: 35
+          description: An identification of an organization. Not together with `identificationNumber`.
+          example: '541234567'
+        organizationIdentificationNumberType:
+          type: string
+          description: The type of `organizationIdentificationNumber`. Required with it.
+          enum: [BANK, CBID, CHID, CINC, COID, CUST, DUNS, EMPL, GS1G, SREN, SRET, TXID, BDID, BOID]
+          example: TXID
+        legalEntityIdentifier:
+          type: string
+          maxLength: 20
+          pattern: '^[A-Z0-9]{18}[0-9]{2}$'
+          description: The legal entity identifier (LEI) of the party.
+          example: 7H6GLXDRUGQFU57RNE97
+        address:
+          $ref: '#/components/schemas/Address'
+    PayeeParty:
+      type: object
+      description: The party whose account is credited. `address` is required.
+      additionalProperties: false
+      required: [address]
+      properties:
+        accountName:
+          type: string
+          minLength: 1
+          maxLength: 140
+          pattern: '^[0-9a-zA-Z/\-?:().,''+ ]+$'
+          description: The name of the party as held on the account.
+          example: Maria Garcia
+        accountNumber:
+          type: string
+          minLength: 1
+          maxLength: 35
+          description: The account number, tokenized. Required with `accountIdType` unless an identification number or a `bankIdentifierCode` is given.
+          example: '000123456789'
+        accountIdType:
+          type: string
+          maxLength: 4
+          pattern: '^[0-9a-zA-Z]+$'
+          description: The type of `accountNumber`. Required with `accountNumber`.
+          example: D
+        currencyCode:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 alphabetic currency code of the account.
+          example: USD
+        bankIdentifierCode:
+          type: string
+          maxLength: 11
+          pattern: '^[0-9a-zA-Z]+$'
+          description: The BIC of the party, when the party is itself a financial institution.
+          example: CHASUS33
+        customerId:
+          type: string
+          maxLength: 35
+          pattern: '^[0-9a-zA-Z/\-?:().,''+ ]+$'
+          description: The customer identifier of the party at the sender.
+          example: CUST-5591234
+        sorId:
+          type: string
+          minLength: 2
+          maxLength: 3
+          description: Identifies the system of record of the account.
+          example: '27'
+        identificationNumber:
+          type: string
+          minLength: 1
+          maxLength: 35
+          description: An identification of a person, tokenized. Not together with `organizationIdentificationNumber`.
+          example: XXXXX4821
+        identificationNumberType:
+          type: string
+          description: The type of `identificationNumber`. Required with it.
+          enum: [ARNU, CCPT, CUST, DRLC, EMPL, NIDN, SOSE, TELE, TXID, POID, BANK]
+          example: TXID
+        organizationIdentificationNumber:
+          type: string
+          minLength: 1
+          maxLength: 35
+          description: An identification of an organization. Not together with `identificationNumber`.
+          example: '541234567'
+        organizationIdentificationNumberType:
+          type: string
+          description: The type of `organizationIdentificationNumber`. Required with it.
+          enum: [BANK, CBID, CHID, CINC, COID, CUST, DUNS, EMPL, GS1G, SREN, SRET, TXID, BDID, BOID]
+          example: TXID
+        legalEntityIdentifier:
+          type: string
+          maxLength: 20
+          pattern: '^[A-Z0-9]{18}[0-9]{2}$'
+          description: The legal entity identifier (LEI) of the party.
+          example: 7H6GLXDRUGQFU57RNE97
+        address:
+          $ref: '#/components/schemas/Address'
+    RelatedParty:
+      type: object
+      description: An initiating party or an ultimate party. `accountName` and `address` are required when the party is sent.
+      additionalProperties: false
+      required: [accountName, address]
+      properties:
+        accountName:
+          type: string
+          minLength: 1
+          maxLength: 140
+          pattern: '^[0-9a-zA-Z/\-?:().,''+ ]+$'
+          description: The name of the party as held on the account.
+          example: Maria Garcia
+        accountNumber:
+          type: string
+          minLength: 1
+          maxLength: 35
+          description: The account number, tokenized. Required with `accountIdType` unless an identification number or a `bankIdentifierCode` is given.
+          example: '000123456789'
+        accountIdType:
+          type: string
+          maxLength: 4
+          pattern: '^[0-9a-zA-Z]+$'
+          description: The type of `accountNumber`. Required with `accountNumber`.
+          example: D
+        currencyCode:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 alphabetic currency code of the account.
+          example: USD
+        bankIdentifierCode:
+          type: string
+          maxLength: 11
+          pattern: '^[0-9a-zA-Z]+$'
+          description: The BIC of the party, when the party is itself a financial institution.
+          example: CHASUS33
+        customerId:
+          type: string
+          maxLength: 35
+          pattern: '^[0-9a-zA-Z/\-?:().,''+ ]+$'
+          description: The customer identifier of the party at the sender.
+          example: CUST-5591234
+        sorId:
+          type: string
+          minLength: 2
+          maxLength: 3
+          description: Identifies the system of record of the account.
+          example: '27'
+        identificationNumber:
+          type: string
+          minLength: 1
+          maxLength: 35
+          description: An identification of a person, tokenized. Not together with `organizationIdentificationNumber`.
+          example: XXXXX4821
+        identificationNumberType:
+          type: string
+          description: The type of `identificationNumber`. Required with it.
+          enum: [ARNU, CCPT, CUST, DRLC, EMPL, NIDN, SOSE, TELE, TXID, POID, BANK]
+          example: TXID
+        organizationIdentificationNumber:
+          type: string
+          minLength: 1
+          maxLength: 35
+          description: An identification of an organization. Not together with `identificationNumber`.
+          example: '541234567'
+        organizationIdentificationNumberType:
+          type: string
+          description: The type of `organizationIdentificationNumber`. Required with it.
+          enum: [BANK, CBID, CHID, CINC, COID, CUST, DUNS, EMPL, GS1G, SREN, SRET, TXID, BDID, BOID]
+          example: TXID
+        legalEntityIdentifier:
+          type: string
+          maxLength: 20
+          pattern: '^[A-Z0-9]{18}[0-9]{2}$'
+          description: The legal entity identifier (LEI) of the party.
+          example: 7H6GLXDRUGQFU57RNE97
+        address:
+          $ref: '#/components/schemas/Address'
+    Bank:
+      type: object
+      description: A bank in the chain of the wire. It needs `swiftBankIdentifierCode`, or `bankSystemIdentifier` with `bankCode`.
+      additionalProperties: false
+      properties:
+        swiftBankIdentifierCode:
+          type: string
+          pattern: '^[a-zA-Z0-9]{8}([a-zA-Z0-9]{3})?$'
+          description: The BIC of the bank, 8 or 11 characters. Required unless `bankSystemIdentifier` and `bankCode` are given.
+          example: CHASUS33
+        bankSystemIdentifier:
+          type: string
+          description: The clearing system the `bankCode` belongs to. Required with `bankCode` unless a BIC is given.
+          enum: [ATBLZ, AUBSB, BRISP, CACPA, CHBCC, CHSIC, CNAPS, CNCIP, DEBLZ, ESNCC, GBDSC, GRBIC, HKNCC, IENCC, INFSC, ITNCC, JPZGN, KRBOK, MZBMO, NACSC, NZNCC, NZRSA, PLKNR, PTNCC, RUCBC, SESBA, SGIBG, THCBC, TWNCC, USABA, USPID, ZANCC]
+          example: USABA
+        bankCode:
+          type: string
+          minLength: 1
+          maxLength: 35
+          pattern: '^[0-9a-zA-Z]+$'
+          description: The member identification of the bank in its clearing system. For `USABA` exactly nine digits.
+          example: '021000021'
+        bankName:
+          type: string
+          maxLength: 140
+          description: The name of the bank.
+          example: Example Bank N.A.
+        bankAccountNumber:
+          type: string
+          maxLength: 35
+          description: The account of the bank at the next bank in the chain, tokenized.
+          example: '0011223344'
+        accountIdType:
+          type: string
+          pattern: '^[a-zA-Z0-9]+$'
+          maxLength: 4
+          description: The type of `bankAccountNumber`.
+          example: D
+        legalEntityIdentifier:
+          type: string
+          pattern: '^[A-Z0-9]{18}[0-9]{2}$'
+          description: The legal entity identifier (LEI) of the bank.
+          example: 7H6GLXDRUGQFU57RNE97
+        address:
+          $ref: '#/components/schemas/Address'
+    Address:
+      type: object
+      description: A postal address in structured form, with up to two free lines. `city` and `countryCode` are required.
+      additionalProperties: false
+      required: [city, countryCode]
+      properties:
+        addressLine1:
+          type: string
+          maxLength: 70
+          description: First free line of the address.
+          example: 1680 Capital One Drive
+        addressLine2:
+          type: string
+          maxLength: 70
+          description: Second free line of the address.
+          example: Suite 400
+        streetName:
+          type: string
+          maxLength: 70
+          description: The street.
+          example: Capital One Drive
+        buildingNumber:
+          type: string
+          maxLength: 16
+          description: The number of the building in the street.
+          example: '1680'
+        buildingName:
+          type: string
+          maxLength: 35
+          description: The name of the building.
+          example: Capital One Center
+        floor:
+          type: string
+          maxLength: 70
+          description: The floor.
+          example: '12'
+        room:
+          type: string
+          maxLength: 70
+          description: The room.
+          example: '1204'
+        department:
+          type: string
+          maxLength: 70
+          description: The department.
+          example: Treasury Operations
+        subDepartment:
+          type: string
+          maxLength: 70
+          description: The sub-department.
+          example: Wire Operations
+        postalBox:
+          type: string
+          maxLength: 16
+          description: The post office box.
+          example: PO Box 4521
+        city:
+          type: string
+          minLength: 1
+          maxLength: 35
+          description: The town or city.
+          example: McLean
+        townLocationName:
+          type: string
+          maxLength: 35
+          description: A location within the town.
+          example: Tysons
+        districtName:
+          type: string
+          maxLength: 35
+          description: A district within the state or province.
+          example: Fairfax
+        stateCode:
+          type: string
+          maxLength: 35
+          description: The state, province or region.
+          example: VA
+        postalCode:
+          type: string
+          maxLength: 16
+          description: The postal code.
+          example: '22102'
+        countryCode:
+          type: string
+          pattern: '^[A-Z]{2}$'
+          description: ISO 3166-1 alpha-2 country code.
+          example: US
+    RemitterInfo:
+      type: object
+      description: Information from the originator for the beneficiary.
+      additionalProperties: false
+      properties:
+        unstructuredInfo:
+          type: string
+          maxLength: 140
+          pattern: '^[0-9a-zA-Z/\-?:().,''+ !#$%&*=^_`{|}~";<>@\[\]\\]*$'
+          description: Free-form remittance text.
+          example: INVOICE 4471 NOVEMBER SERVICES
+    ExchangeRate:
+      type: object
+      description: Used when the wire is instructed in a foreign currency amount instead of `transactionAmount` with `currencyCode`.
+      additionalProperties: false
+      properties:
+        instructedAmount:
+          type: number
+          minimum: 0.01
+          maximum: 9999999999.99
+          multipleOf: 0.01
+          x-field-extra-annotation: '@jakarta.validation.constraints.Digits(integer = 10, fraction = 2)'
+          description: The amount in `foreignExchangeCurrencyCode`, at most two decimals. Required and greater than zero when `transactionAmount` is not given.
+          example: 12500.00
+        foreignExchangeCurrencyCode:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 alphabetic currency code of `instructedAmount`. Required with `instructedAmount`.
+          example: EUR
+        exchangeRate:
+          type: string
+          maxLength: 12
+          pattern: '^\d{1,10}\.\d{1,10}$'
+          description: The agreed rate.
+          example: '1.0875'
+        contractId:
+          type: string
+          maxLength: 35
+          description: The foreign exchange contract the rate comes from.
+          example: FX-CONTRACT-88214
+        foreignExchangeTrade:
+          type: string
+          maxLength: 35
+          description: The kind of foreign exchange trade.
+          example: SPOT
+    SupplementaryData:
+      type: object
+      description: Who entered and approved the wire, and a contracted debit when one was agreed.
+      additionalProperties: false
+      properties:
+        initiatorId:
+          type: string
+          maxLength: 35
+          description: The user of the initiating source who entered the wire.
+          example: EMP-33210
+        approverId:
+          type: string
+          maxLength: 35
+          description: The user of the initiating source who approved the wire.
+          example: EMP-55213
+        contractedCurrencyCode:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 alphabetic currency code of `contractedDebitAmount`.
+          example: USD
+        contractedDebitAmount:
+          type: string
+          pattern: '^\d{1,10}(\.\d{1,2})?$'
+          description: The amount already debited from the customer before the wire was handed over.
+          example: '15000.00'
+    OptionalHeaderInfo:
+      type: object
+      description: Routing information of the sender.
+      additionalProperties: false
+      required: [senderMemberId]
+      properties:
+        senderMemberId:
+          type: string
+          minLength: 1
+          maxLength: 35
+          pattern: '^[0-9a-zA-Z/\-?:().,''+ !#$%&*=^_`{|}~";<>@\[\]\\]+$'
+          description: Identifies the source channel the wire came from.
+          example: MP-ACQ
+    DomesticPayment:
+      type: object
+      description: Payment details specific to a domestic wire.
+      additionalProperties: false
+      properties:
+        relatedReference:
+          type: string
+          maxLength: 140
+          pattern: '^[0-9a-zA-Z/\-?:().,''+ !#$%&*=^_`{|}~";<>@\[\]\\]+$'
+          description: Reference to a related earlier wire.
+          example: REL-REF-33892
+    WirePaymentAcknowledgement:
+      type: object
+      description: Returned when a wire payment is accepted.
+      required: [wireTransactionId, paymentStatus]
+      properties:
+        wireTransactionId:
+          type: string
+          format: uuid
+          description: Identifies the wire payment in every later call.
+          example: 0f8fad5b-d9cb-469f-a165-70867728950e
+        paymentStatus:
+          $ref: '#/components/schemas/WirePaymentStatusCode'
+    WirePaymentStatus:
+      type: object
+      description: Where a wire payment stands.
+      required: [wireTransactionId, clientTransactionId, paymentStatus, isStatusReported, attemptCount, lastUpdatedTimestamp]
+      properties:
+        wireTransactionId:
+          type: string
+          format: uuid
+          description: Identifies the wire payment.
+          example: 0f8fad5b-d9cb-469f-a165-70867728950e
+        clientTransactionId:
+          type: string
+          maxLength: 35
+          description: The sender's reference of the wire.
+          example: PAYX-20261201-000482
+        paymentStatus:
+          $ref: '#/components/schemas/WirePaymentStatusCode'
+        isStatusReported:
+          type: boolean
+          description: Whether Payment Exchange took the final status.
+          example: false
+        attemptCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: How many times the wire was sent to the payment engine.
+          example: 1
+        railResponseCode:
+          type: string
+          maxLength: 35
+          description: The code the payment engine answered with on the last attempt.
+          example: '202'
+        railResponseDescription:
+          type: string
+          maxLength: 500
+          description: The text the payment engine answered with on the last attempt.
+          example: Accepted
+        lastUpdatedTimestamp:
+          type: string
+          format: date-time
+          description: When the status last changed, RFC 3339 in UTC.
+          example: '2026-12-01T14:32:07Z'
+    WirePaymentStatusCode:
+      type: string
+      description: |
+        `DUE` stored and waiting to be sent. `SUBMITTING` a send attempt is under way. `ACCEPTED` the
+        payment engine took it (final). `REJECTED` the payment engine refused it (final).
+        `FAILED_RETRYABLE` the last attempt failed and another follows. `PARKED` the attempts are used up
+        and an operator must replay it.
+      enum: [DUE, SUBMITTING, ACCEPTED, REJECTED, FAILED_RETRYABLE, PARKED]
+      example: DUE
+    WirePaymentStatusReportedRequest:
+      type: object
+      additionalProperties: false
+      required: [isStatusReported]
+      properties:
+        isStatusReported:
+          type: boolean
+          description: Must be `true`.
+          example: true
+    WirePaymentLeaseRequest:
+      type: object
+      additionalProperties: false
+      required: [leaseOwnerId, regionCode]
+      properties:
+        leaseOwnerId:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Identifies the instance of the submission service that asks.
+          example: submitter-7c9d4f
+        regionCode:
+          $ref: '#/components/schemas/RegionCode'
+    WirePaymentLease:
+      type: object
+      description: The answer to a lease request.
+      required: [leaseDecision]
+      properties:
+        leaseDecision:
+          type: string
+          description: '`GRANTED` send the wire. `FINAL_NOT_REPORTED` report the returned status. `REFUSED` do nothing.'
+          enum: [GRANTED, FINAL_NOT_REPORTED, REFUSED]
+          example: GRANTED
+        leaseId:
+          type: string
+          format: uuid
+          description: Identifies the granted lease; sent back with the outcome.
+          example: 3f2b8c1e-7a4d-4e6b-9c2a-1d5e8f7a0b34
+        leaseExpirationTimestamp:
+          type: string
+          format: date-time
+          description: When the granted lease runs out, RFC 3339 in UTC.
+          example: '2026-12-01T14:34:07Z'
+        attemptId:
+          type: string
+          format: uuid
+          description: A new identifier for this attempt, sent to the payment engine with the request.
+          example: 8d3a1f52-6c1b-4a8e-b0de-51c2f6a7e9d1
+        attemptCount:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Which attempt this is.
+          example: 1
+        leaseRefusalReason:
+          type: string
+          description: Why the lease was refused.
+          enum: [LEASE_HELD, BREAKER_OPEN, NOT_REGION_OWNER, FINAL_AND_REPORTED, DEADLINE_PASSED]
+          example: BREAKER_OPEN
+        wirePaymentRequest:
+          $ref: '#/components/schemas/WirePaymentRequest'
+        wirePaymentStatus:
+          $ref: '#/components/schemas/WirePaymentStatus'
+    WirePaymentOutcomeRequest:
+      type: object
+      additionalProperties: false
+      required: [leaseId, outcomeStatus, dependencyName]
+      properties:
+        leaseId:
+          type: string
+          format: uuid
+          description: The lease the attempt ran under.
+          example: 3f2b8c1e-7a4d-4e6b-9c2a-1d5e8f7a0b34
+        outcomeStatus:
+          type: string
+          description: '`ACCEPTED` or `REJECTED` when the payment engine gave a clear answer; `FAILED_RETRYABLE` when the attempt failed.'
+          enum: [ACCEPTED, REJECTED, FAILED_RETRYABLE]
+          example: ACCEPTED
+        dependencyName:
+          $ref: '#/components/schemas/DependencyName'
+        railResponseCode:
+          type: string
+          maxLength: 35
+          description: The code the dependency answered with.
+          example: '202'
+        railResponseDescription:
+          type: string
+          maxLength: 500
+          description: The text the dependency answered with. No payment data.
+          example: Accepted
+    WirePaymentDispatchRequest:
+      type: object
+      additionalProperties: false
+      required: [requestedByUserId, dispatchReasonText]
+      properties:
+        requestedByUserId:
+          type: string
+          minLength: 1
+          maxLength: 35
+          description: The operator who asks for the replay.
+          example: EMP-33210
+        dispatchReasonText:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Why the wire payment is replayed.
+          example: Payment engine outage resolved
+    DependencyName:
+      type: string
+      description: '`OPF` the payment engine. `TURING` the detokenization service.'
+      enum: [OPF, TURING]
+      example: OPF
+    RegionCode:
+      type: string
+      description: The region the caller runs in.
+      enum: [us-east-1, us-west-2]
+      example: us-east-1
+    DependencyCheckRequest:
+      type: object
+      additionalProperties: false
+      required: [regionCode, checkResult]
+      properties:
+        regionCode:
+          $ref: '#/components/schemas/RegionCode'
+        checkResult:
+          type: string
+          description: Whether the dependency could be reached.
+          enum: [PASS, FAIL]
+          example: PASS
+    DependencyBreakerStateRequest:
+      type: object
+      additionalProperties: false
+      required: [regionCode, breakerState, requestedByUserId, changeReasonText]
+      properties:
+        regionCode:
+          $ref: '#/components/schemas/RegionCode'
+        breakerState:
+          $ref: '#/components/schemas/BreakerState'
+        requestedByUserId:
+          type: string
+          minLength: 1
+          maxLength: 35
+          description: The operator who makes the change.
+          example: EMP-33210
+        changeReasonText:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Why the state is set by hand.
+          example: Planned maintenance of the payment engine
+    BreakerState:
+      type: string
+      description: '`CLOSED` wires are sent. `OPEN` no lease is granted.'
+      enum: [CLOSED, OPEN]
+      example: CLOSED
+    DependencyBreaker:
+      type: object
+      description: The breaker of one dependency in one region.
+      required: [dependencyName, regionCode, breakerState]
+      properties:
+        dependencyName:
+          $ref: '#/components/schemas/DependencyName'
+        regionCode:
+          $ref: '#/components/schemas/RegionCode'
+        breakerState:
+          $ref: '#/components/schemas/BreakerState'
+        lastProvenTimestamp:
+          type: string
+          format: date-time
+          description: The last clear answer from the dependency or the last passing check, RFC 3339 in UTC.
+          example: '2026-12-01T14:32:07Z'
+    ErrorResponse:
+      type: object
+      description: The standard error structure of internal APIs.
+      required: [id, developerText, isRetryable]
+      properties:
+        id:
+          type: integer
+          format: int32
+          description: The code that identifies the kind of error.
+          example: 103
+        developerText:
+          type: string
+          description: A message for development and debugging. No payment data.
+          example: Request Validation Error.
+        isRetryable:
+          type: boolean
+          description: Whether the caller may send the same request again.
+          example: false
+        errorDetails:
+          type: array
+          description: One entry per finding, when there is more to say than `developerText`.
+          items:
+            $ref: '#/components/schemas/ErrorDetail'
+    ErrorDetail:
+      type: object
+      required: [id, developerText]
+      properties:
+        id:
+          type: integer
+          format: int32
+          description: The code that identifies the kind of finding.
+          example: 101
+        developerText:
+          type: string
+          description: The property and the rule it broke. Never the value that was sent.
+          example: exchangeObject.payee.address.city is required.
