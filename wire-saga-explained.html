@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How a wire travels through Payment Exchange</title>
+<style>
+:root{
+  --paper:#F1F3F6; --card:#FFFFFF; --ink:#14213D; --mute:#5A6478; --hair:#D3D9E2; --soft:#E8ECF1;
+  --payx:#1F5FBF; --rail:#0C8A68; --engine:#7F8999; --note:#FFD84D; --noteink:#5B4300;
+  --go:#0C8A68; --stop:#C4311D; --snag:#7A4FBF; --pause:#D97A00; --seal:#A3261A;
+  --disp:"Bahnschrift","DIN Alternate","Avenir Next Condensed","Segoe UI",sans-serif;
+  --body:"Segoe UI",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  --mono:"Cascadia Mono","SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid #F2B705;outline-offset:2px}
+code,.mono{font-family:var(--mono);font-size:.92em}
+.wrap{max-width:1560px;margin:0 auto;padding:14px 20px 28px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* masthead */
+.top{display:flex;align-items:flex-end;gap:20px;flex-wrap:wrap;border-bottom:3px solid var(--ink);padding-bottom:10px}
+.brand{flex:1 1 300px;min-width:260px}
+.brand .eyebrow{font-family:var(--disp);letter-spacing:.14em;text-transform:uppercase;font-size:12px;color:var(--mute)}
+.brand h1{font-family:var(--disp);font-weight:700;font-size:26px;line-height:1.05;margin:2px 0 0;letter-spacing:.01em}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{border:1.5px solid var(--ink);background:transparent;border-radius:999px;padding:6px 12px 6px 9px;font-family:var(--disp);font-size:14.5px;letter-spacing:.02em;display:flex;align-items:center;gap:7px}
+.topr{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.fs{border:1.5px solid var(--ink);background:#fff;border-radius:8px;padding:6px 11px;font-family:var(--disp);font-size:14.5px;letter-spacing:.02em;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.fs svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.fs .out,.fs[aria-pressed="true"] .in{display:none}
+.fs[aria-pressed="true"] .out{display:inline}
+.fs[aria-pressed="true"]{background:var(--ink);color:#fff}
+.fs[hidden]{display:none}
+.tab .dot{width:12px;height:12px;border-radius:50%;background:var(--c,var(--ink));box-shadow:0 0 0 2px var(--paper),0 0 0 3.5px var(--c,var(--ink))}
+.tab[aria-selected="true"]{background:var(--ink);color:#fff}
+.tab[aria-selected="true"] .dot{box-shadow:0 0 0 2px var(--ink),0 0 0 3.5px #fff}
+.lead{display:flex;gap:16px;align-items:baseline;margin:12px 0 10px;flex-wrap:wrap}
+.lead .kick{font-family:var(--disp);font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#fff;background:var(--c,var(--ink));padding:3px 10px;border-radius:4px;white-space:nowrap}
+.lead p{margin:0;font-size:16px;max-width:1150px}
+.panel{display:none}
+.panel.on{display:block}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:10px;padding:14px 16px}
+.h{font-family:var(--disp);font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:var(--mute);margin:0 0 8px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-family:var(--disp);font-size:11px;letter-spacing:.09em;text-transform:uppercase;border-radius:4px;padding:2px 7px;border:1px solid currentColor;white-space:nowrap}
+.chip.agreed{color:var(--go)} .chip.proposed{color:var(--pause)} .chip.open{color:var(--stop)} .chip.today{color:var(--payx)}
+
+/* signal lamps: the four endings of an event name */
+.lamp{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--k,#B8C0CC);box-shadow:0 0 0 2px #fff,0 0 0 3px var(--ink);vertical-align:-1px}
+.k-ok{--k:var(--go)} .k-stop{--k:var(--stop)} .k-snag{--k:var(--snag)} .k-pause{--k:var(--pause)} .k-info{--k:var(--payx)}
+
+/* ---------- tab 1: the idea ---------- */
+.idea{display:grid;grid-template-columns:minmax(360px,1.05fr) minmax(340px,1fr);gap:16px;align-items:start}
+.stage-env{position:relative;background:linear-gradient(#fff,#F7F9FB);border:1px solid var(--hair);border-radius:10px;padding:18px 18px 14px;min-height:430px}
+.words{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.word{border:1.5px solid var(--ink);background:#fff;border-radius:6px;padding:5px 10px;font-family:var(--disp);font-size:15px}
+.word[aria-pressed="true"]{background:var(--ink);color:#fff}
+.words{align-items:center}
+.words .sep{font-family:var(--disp);font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin:0 4px 0 12px;padding-left:14px;border-left:1.5px solid var(--hair);line-height:30px}
+.word.apart{border-color:var(--rail);color:var(--rail)}
+.word.apart[aria-pressed="true"]{background:var(--rail);color:#fff}
+.def dl{margin:0;display:grid;grid-template-columns:118px 1fr;gap:6px 12px}
+.def dt{font-family:var(--disp);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);padding-top:2px}
+.def dd{margin:0}
+.def h3{font-family:var(--disp);font-size:22px;margin:0 0 8px}
+.types{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.type{border:1px solid var(--hair);border-left:5px solid var(--payx);border-radius:8px;padding:10px 12px;background:#fff}
+.type b{font-family:var(--mono);font-size:12.5px;display:block;margin-bottom:3px}
+.type span{font-size:13.5px;color:var(--mute);display:block}
+.signals{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.sig{border:1px solid var(--hair);border-radius:8px;padding:10px 12px;background:#fff}
+.sig b{font-family:var(--mono);font-size:13px}
+.sig p{margin:4px 0 0;font-size:13.5px;color:var(--mute)}
+
+/* the envelope: the page's one signature object */
+.env{position:relative;width:min(100%,430px);margin:26px auto 8px;aspect-ratio:1.55;filter:drop-shadow(0 6px 10px rgba(20,33,61,.14))}
+.env .body{position:absolute;inset:0;background:#FBF7EC;border:1.5px solid #B9AD8E;border-radius:6px;overflow:hidden}
+.env .body::before{content:"";position:absolute;left:0;right:0;top:0;height:56%;background:linear-gradient(to bottom right,transparent 49.6%,#B9AD8E 49.8%,#B9AD8E 50.3%,transparent 50.5%),linear-gradient(to bottom left,transparent 49.6%,#B9AD8E 49.8%,#B9AD8E 50.3%,transparent 50.5%);background-size:50.2% 100%,50.2% 100%;background-position:left top,right top;background-repeat:no-repeat}
+.env .lines{position:absolute;left:9%;bottom:9%;width:46%;font-family:var(--mono);font-size:10.5px;line-height:1.5;color:#6A6046;white-space:nowrap;overflow:hidden}
+.env .sealw{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);width:23%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#D4503F,var(--seal) 62%,#7C1B12);display:grid;place-items:center;color:#FFE9E4;font-family:var(--mono);font-size:10px;line-height:1.15;text-align:center;box-shadow:0 2px 0 #6d160e,inset 0 0 0 3px rgba(255,255,255,.14);transition:transform .35s,background .35s}
+.env.broken .sealw{background:radial-gradient(circle at 35% 30%,#9AA3B2,#5A6478 62%,#3B4353);transform:translate(-50%,-50%) rotate(-14deg) scale(.94)}
+.env .label{position:absolute;right:6%;bottom:8%;font-family:var(--disp);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#8A7F62;text-align:right}
+.env .stickies{position:absolute;right:-4%;top:-9%;display:flex;flex-direction:column;gap:5px;align-items:flex-end;width:60%}
+.sticky{background:var(--note);color:var(--noteink);font-family:var(--mono);font-size:10.5px;padding:5px 8px 6px;box-shadow:1px 2px 3px rgba(0,0,0,.2);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform:rotate(var(--r,-2deg))}
+.sticky.in{animation:stick .28s ease-out}
+.sticky.off{background:#E3E6EB;color:#5A6478;text-decoration:line-through}
+.sticky.new{outline:2px solid var(--ink)}
+.still *{animation:none!important;transition:none!important}
+@keyframes stick{from{transform:translateY(-8px) rotate(6deg);opacity:0}}
+.env .ribbon{position:absolute;left:-2%;top:8%;background:var(--k,var(--payx));color:#fff;font-family:var(--disp);font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;padding:3px 10px;border-radius:0 4px 4px 0}
+.env.hot-seal .sealw,.env.hot-body .body{outline:3px solid #F2B705;outline-offset:3px}
+.env.hot-notes .sticky{box-shadow:0 0 0 3px #F2B705,1px 2px 3px rgba(0,0,0,.2)}
+.stage-env .env{margin-top:46px}
+.envcap{text-align:center;color:var(--mute);font-size:13.5px;margin:10px auto 0;max-width:430px}
+
+/* ---------- flow player (tabs 2 and 4) ---------- */
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+.pill{border:1.5px solid var(--ink);background:#fff;border-radius:999px;padding:5px 12px;font-family:var(--disp);font-size:14px}
+.pill[aria-pressed="true"]{background:var(--c,var(--ink));border-color:var(--c,var(--ink));color:#fff}
+.bar .gap{flex:1}
+.ctl{border:1.5px solid var(--ink);background:#fff;border-radius:8px;padding:5px 12px;font-family:var(--disp);font-size:14.5px;min-width:44px}
+.ctl:disabled{opacity:.35;cursor:default}
+.count{font-family:var(--disp);font-size:14px;color:var(--mute);min-width:86px;text-align:center}
+.mapbox{background:#fff;border:1px solid var(--hair);border-radius:10px;padding:6px 8px 2px;overflow:hidden}
+svg.map{display:block;width:100%;height:auto}
+.lane-t{font-family:var(--disp);font-size:13px;letter-spacing:.14em;text-transform:uppercase;fill:var(--mute)}
+.track{stroke:#C5CCD8;stroke-width:5;stroke-linecap:round;fill:none}
+.track.live{stroke:var(--c,var(--ink));stroke-dasharray:2 11;animation:run 1s linear infinite}
+@keyframes run{to{stroke-dashoffset:-26}}
+.st rect{fill:#fff;stroke:var(--ink);stroke-width:1.6;rx:8}
+.st text{font-family:var(--disp);fill:var(--ink)}
+.st .s1{font-size:15px;font-weight:700}
+.st .s2{font-size:11.5px;fill:var(--mute)}
+.st{opacity:.34;transition:opacity .3s}
+.st.on{opacity:1}
+.st.on rect{stroke-width:2.6}
+.st .lampc{fill:#B8C0CC;stroke:var(--ink);stroke-width:1.4}
+.pod{transition:transform .75s cubic-bezier(.5,.05,.2,1)}
+.pod rect{fill:#FBF7EC;stroke:#8A7F62;stroke-width:1.5}
+.pod circle{fill:var(--seal)}
+.pod .n{fill:var(--note);stroke:#B8960F;stroke-width:.8}
+.msg{font-family:var(--mono);font-size:12.5px;fill:var(--ink)}
+.msgbg{fill:#fff;stroke:var(--ink);stroke-width:1.2}
+.under{display:grid;grid-template-columns:minmax(300px,1.25fr) minmax(280px,1fr) minmax(250px,.9fr);gap:12px;margin-top:12px;align-items:stretch}
+.stepc h3{font-family:var(--disp);font-size:21px;margin:0 0 8px;line-height:1.15}
+.stepc dl{margin:0;display:grid;grid-template-columns:104px 1fr;gap:7px 12px}
+.stepc dt{font-family:var(--disp);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);padding-top:2px}
+.stepc dd{margin:0}
+.wire{display:flex;gap:5px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.wire .lbl{font-family:var(--disp);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin-right:4px}
+.pay{font-family:var(--mono);font-size:12px;border-radius:4px;padding:2px 7px;background:var(--soft);border:1px solid var(--hair)}
+.pay.big{background:#FBF7EC;border-color:#B9AD8E}
+.pay.note{background:var(--note);border-color:#B8960F;color:var(--noteink)}
+.nowc .env{margin:22px auto 6px;width:min(100%,330px)}
+.facts{list-style:none;margin:10px 0 0;padding:0;font-size:13.5px}
+.facts li{display:flex;gap:8px;padding:3px 0;border-top:1px dashed var(--hair)}
+.facts li b{font-family:var(--disp);font-weight:600;min-width:108px;color:var(--mute);font-size:12px;letter-spacing:.08em;text-transform:uppercase;padding-top:2px}
+.log{list-style:none;margin:0;padding:0;font-family:var(--mono);font-size:12.5px}
+.log li{display:flex;gap:9px;align-items:center;padding:5px 4px;border-bottom:1px dashed var(--hair)}
+.log li.in{animation:evin .3s ease-out}
+@keyframes evin{from{opacity:0}}
+.log .lamp{flex:none}
+.log li span.who{color:var(--mute);font-family:var(--body);font-size:12px;margin-left:auto;text-align:right}
+.log .empty{color:var(--mute);font-family:var(--body)}
+
+/* ---------- tab 3: the addendum bench ---------- */
+.bench{display:grid;grid-template-columns:1fr 1.05fr 1fr;gap:12px;align-items:start}
+.sheet{font-family:var(--mono);font-size:12.5px;line-height:1.7;background:#FBF7EC;border:1.5px solid #B9AD8E;border-radius:6px;padding:12px 14px;white-space:pre-wrap}
+.sheet .ch{background:var(--note);color:var(--noteink);padding:0 3px;border-radius:2px}
+.sheet.sent{background:#F2FBF7;border-color:#7DC3AB}
+.sealrow{display:flex;gap:10px;align-items:center;margin-top:10px;font-size:13px}
+.sealrow .dot{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#D4503F,var(--seal) 62%,#7C1B12);flex:0 0 auto;transition:background .3s}
+.sealrow.broken .dot{background:radial-gradient(circle at 35% 30%,#9AA3B2,#5A6478 62%,#3B4353)}
+.sealrow code{word-break:break-all;font-size:11.5px}
+.try{display:flex;flex-direction:column;gap:7px}
+.note-btn{display:grid;grid-template-columns:22px 1fr;gap:8px;align-items:start;text-align:left;border:1.5px solid var(--hair);background:#fff;border-radius:8px;padding:8px 10px}
+.note-btn[aria-pressed="true"]{border-color:var(--ink);background:#FFFBE6}
+.note-btn .box{width:18px;height:18px;border:1.6px solid var(--ink);border-radius:4px;margin-top:2px;display:grid;place-items:center;font-size:13px;line-height:1}
+.note-btn b{font-family:var(--mono);font-size:12.5px;display:block}
+.note-btn span.d{font-size:13px;color:var(--mute)}
+.verdict{margin-top:10px;border-left:5px solid var(--k,var(--go));background:#fff;border-radius:0 8px 8px 0;padding:8px 12px;font-size:14px;border-top:1px solid var(--hair);border-right:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.verdict b{font-family:var(--disp)}
+.tamper{margin-top:12px;border:1.5px dashed var(--stop);border-radius:8px;padding:10px 12px;background:#fff}
+.tamper button{border:1.5px solid var(--stop);color:var(--stop);background:#fff;border-radius:6px;padding:5px 10px;font-family:var(--disp)}
+.tamper button[aria-pressed="true"]{background:var(--stop);color:#fff}
+
+/* ---------- tab 4 extras ---------- */
+.cmp{display:grid;grid-template-columns:150px 1fr 1fr;gap:0;margin-top:12px;border:1px solid var(--hair);border-radius:10px;overflow:hidden;background:#fff;font-size:14px}
+.cmp div{padding:8px 12px;border-top:1px solid var(--hair)}
+.cmp .hd{font-family:var(--disp);font-size:15px;border-top:0;background:var(--soft)}
+.cmp .rw{font-family:var(--disp);font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--mute);background:#FAFBFC}
+.cmp .sel{background:#FFFBE6}
+.asks{margin:12px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:8px}
+.asks li{background:#fff;border:1px solid var(--hair);border-left:5px solid var(--stop);border-radius:0 8px 8px 0;padding:8px 12px;font-size:14px}
+
+/* ---------- tab 5 ---------- */
+.gloss{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:10px}
+.g{background:#fff;border:1px solid var(--hair);border-radius:8px;padding:10px 12px}
+.g b{font-family:var(--mono);font-size:13px}
+.g p{margin:4px 0 0;font-size:14px}
+.search{width:100%;max-width:420px;font:inherit;padding:7px 10px;border:1.5px solid var(--ink);border-radius:8px;margin-bottom:12px}
+.foot{margin-top:18px;color:var(--mute);font-size:13px;border-top:1px solid var(--hair);padding-top:10px;display:flex;gap:18px;flex-wrap:wrap}
+.foot kbd{font-family:var(--mono);border:1px solid var(--hair);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:#fff}
+
+@media (max-width:1100px){
+  .mapbox{overflow-x:auto}
+  svg.map{min-width:1180px}
+  .idea,.bench{grid-template-columns:1fr}
+  .under{grid-template-columns:1fr 1fr}
+  .under .logc{grid-column:1 / -1}
+  .signals{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:720px){
+  .under,.types,.signals{grid-template-columns:1fr}
+  .cmp{grid-template-columns:96px 1fr 1fr;font-size:13px}
+  .brand h1{font-size:21px}
+  .def dl,.stepc dl{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="eyebrow">Outbound wires · Payment Exchange to the wire rail</div>
+      <h1>How a wire travels through Payment Exchange</h1>
+    </div>
+    <div class="topr">
+      <nav class="tabs" role="tablist" aria-label="Sections" id="tabs"></nav>
+      <button class="fs" id="fs" type="button" aria-pressed="false" title="Key F"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path class="in" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path class="out" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg><span>Full screen</span></button>
+    </div>
+  </header>
+
+  <section class="panel" id="p-idea" role="tabpanel"></section>
+  <section class="panel" id="p-journey" role="tabpanel"></section>
+  <section class="panel" id="p-notes" role="tabpanel"></section>
+  <section class="panel" id="p-back" role="tabpanel"></section>
+  <section class="panel" id="p-words" role="tabpanel"></section>
+
+  <footer class="foot">
+    <span><kbd>1</kbd> to <kbd>5</kbd> change section</span>
+    <span><kbd>←</kbd> <kbd>→</kbd> previous and next step</span>
+    <span><kbd>Space</kbd> play or pause</span>
+    <span id="fsHint"><kbd>F</kbd> full screen</span>
+    <span id="legend"></span>
+  </footer>
+</div>
+<script>
+/* All the words on the page. Change text here, then run: python build/build-page.py
+   Every value in the samples is made up. */
+(function () {
+  var SEAL1 = '9f2c1e7a4b3d5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcd';
+  var SEAL2 = '4b81d07c9a2e6f1350c4b7a8e9d2f6013c5a7e9b1d3f5a7c9e0b2d4f6a8c07e2';
+  var N_DATE = 'valueDate: 2026-12-02';
+  var N_BANK = 'payeeBank.bankName: Example Bank National Association';
+  var N_CLIENT = 'client details';
+  function ev(n, k, who) { return { n: n, k: k || 'ok', who: who || '' }; }
+  var T = 'WIRE-OUTBOUND-GPN:';
+  var UP_TO_DATE = [ev(T + 'INIT'), ev(T + 'CLIENTREGISTRY'), ev(T + 'BANKVALIDATION'), ev(T + 'OFAC'), ev(T + 'CLEARINGDATE')];
+  var LAMPS_TO_DATE = { init: 'ok', cr: 'ok', bv: 'ok', ofac: 'ok', cd: 'ok' };
+  var READY = { seal: SEAL1, notes: [N_CLIENT, N_BANK, N_DATE], ribbon: 'Ready for the rail', ribbonK: 'info', facts: { 'Saga type': '<code>WIRE-OUTBOUND-GPN</code>', 'Last stage': '<code>CLEARINGDATE</code>' } };
+  var HANDOVER = ['+exchangeObject', '~addendum', 'exchangeObjectId', 'paymentLifecycleId', 'sagaType', 'sagaStageCompletedName', 'sagaStartTimestamp'];
+
+  window.WIRE = {
+    playMs: 3400,
+    sampleSeal: SEAL1,
+    sampleLines: ['amount 2,500.00 USD', 'value date 2026-12-01', 'payee bank 021000021'],
+    tags: { agreed: 'Agreed', today: 'Works today', proposed: 'Proposed', open: 'Open' },
+
+    tabs: [
+      { id: 'idea', label: 'The idea', color: '#14213D', kick: 'Start here', lead: 'A wire in Payment Exchange is a <b>sealed envelope</b> that travels from desk to desk. Nobody may open it and change it. What a desk learns on the way is <b>pinned to the outside as a note</b>; together the notes are the <b>addendum</b>. The last desk, the wire rail, reads the envelope and the addendum and writes the real bank message.' },
+      { id: 'journey', label: 'Follow a wire', color: '#1F5FBF', kick: 'Step through', lead: 'One network wire from the request to the bank, then four ways it can go differently. Watch three things: where the envelope is, what is in the addendum (the yellow notes), and which events have been published.' },
+      { id: 'notes', label: 'The addendum bench', color: '#B8960F', kick: 'Try it', lead: 'Each yellow note is one addendum entry. Switch entries on and see what the rail really sends. Then try to change the sealed object itself and see why nobody does.' },
+      { id: 'back', label: 'The way back', color: '#0C8A68', kick: 'Compare', lead: 'When the rail has sent the wire, Payment Exchange has to hear the outcome. There are two ways to do that. One sends the whole envelope back. The other keeps the envelope paused in Payment Exchange and sends back a slip.' },
+      { id: 'words', label: 'Words and open points', color: '#5A6478', kick: 'Look up', lead: 'Every name used on the other tabs, in one line each, and the questions nobody has answered yet.' }
+    ],
+
+    idea: {
+      route: [
+        { t: 'Sender', tip: 'The Payment Network Gateway for network wires, a person in OnePay for corporate wires' },
+        { t: 'Payment request API', tip: 'Builds the exchange object, seals it and chooses the saga type' },
+        { t: 'Payment Exchange: the saga', big: true, tip: 'One stage after another' },
+        { t: 'Wire rail', tip: 'Wire II API and Submitter' },
+        { t: 'FIS OPF', tip: 'The payment engine' },
+        { t: 'Fedwire or SWIFT' },
+        { t: 'Beneficiary bank' }
+      ],
+      env: { seal: SEAL1, notes: [N_BANK, N_DATE], ribbon: 'WIRE-OUTBOUND-GPN', ribbonK: 'info' },
+      words: [
+        { id: 'saga', label: 'Saga', title: 'Saga', tag: 'today', cap: 'The whole trip of this one envelope is the saga.',
+          rows: [['What it is', 'The whole trip of one payment through Payment Exchange, from the request to the final status.'],
+                 ['Made of', 'Stages. Each stage is one job done by one service.'],
+                 ['Direction', 'Forward only. A saga never steps back; a correction or a reversal starts a new saga.'],
+                 ['Its type', 'The saga type says what the payment is meant to do, for example <code>WIRE-OUTBOUND-GPN</code>. It is set at the start and does not change.'],
+                 ['Who sees it', 'Operators follow every saga in OnePay, stage by stage.']] },
+        { id: 'stage', label: 'Stage', title: 'Stage', tag: 'today', cap: 'Each desk the envelope stops at is a stage.',
+          rows: [['What it is', 'One job in the saga, named after the service that does it. One word in capitals: <code>OFAC</code>, <code>CLEARINGDATE</code>, <code>WIRERAIL</code>.'],
+                 ['How it runs', 'A service waits for the stage before its own. When that appears it does its job and publishes its own stage name.'],
+                 ['For a wire', '<code>INIT</code>, <code>CLIENTREGISTRY</code>, <code>BANKVALIDATION</code>, <code>OFAC</code>, <code>CLEARINGDATE</code>, <code>WIRERAIL</code>, <code>WIRECLEARING</code>. This order is the design for the new wire sagas and is not final.'],
+                 ['If it is late', 'Each stage has a time limit. When the next stage does not appear in time, the platform replays the event before it.']] },
+        { id: 'event', label: 'Event', title: 'Event', tag: 'today', cap: 'Each desk stamps the trip record when it is done. The stamp is the event.',
+          rows: [['What it is', 'The message a service publishes when its stage is done. One event per stage per payment.'],
+                 ['Its name', 'Saga type, a colon, the stage: <code>WIRE-OUTBOUND-GPN:WIRERAIL</code>.'],
+                 ['Its ending', 'A plain name means the job was done. An ending after a dot says something else happened: <code>.STOP</code>, <code>.SNAG</code>, <code>.PAUSE</code>. The lamps below show them.'],
+                 ['What it carries', 'The sealed exchange object, its id, the addendum, the saga type, the stage just completed and when the saga started.'],
+                 ['Kept for', 'Six months. All events of one payment can be read back by its exchange object id.']] },
+        { id: 'object', label: 'Exchange object', hot: 'seal', title: 'Exchange object', tag: 'today', cap: 'The seal is the exchange object id. Change one letter inside and the seal no longer matches.',
+          rows: [['What it is', 'The payment itself: payer, payee, banks, amount, value date, type of wire.'],
+                 ['The rule', 'Once built it is never changed. No service edits it.'],
+                 ['The seal', '<code>exchangeObjectId</code> is the SHA-256 of the object. Same content, same id.'],
+                 ['Why it matters', 'The id is how a duplicate is recognised. The same wire sent twice has the same seal, so the rail returns its first answer and no second wire is made.'],
+                 ['At the rail', 'Account numbers inside are tokens, never clear numbers.']] },
+        { id: 'addendum', label: 'Addendum', hot: 'notes', title: 'Addendum', tag: 'agreed', cap: 'The yellow notes are the addendum. They travel with the envelope and never touch what is inside.',
+          rows: [['What it is', 'What services learn after the envelope is sealed, as key and value entries. On this page each entry is a yellow note.'],
+                 ['Why it exists', 'The exchange object cannot be changed, so anything learned later has nowhere else to go.'],
+                 ['For a wire', 'A later settlement day (<code>valueDate</code>), and the registered name and address of a bank found by bank validation.'],
+                 ['Who applies it', 'The wire rail. It applies 29 listed keys to its own copy when it writes the bank message: the value date, and the name and six address fields of four banks.'],
+                 ['Never', 'An addendum entry never changes which bank it is. BIC, clearing system and bank code are not override keys.']] },
+        { id: 'rail', label: 'Wire rail', apart: 'and where it all ends', title: 'Wire rail', tag: 'agreed', cap: 'The last desk reads the envelope and its addendum, and writes the message a bank understands.',
+          rows: [['What it is', 'The service that turns the payment into a bank message and gets it to the payment engine. Stage name <code>WIRERAIL</code>.'],
+                 ['Wire II API', 'Takes the hand-over, checks it in four steps, stores it and answers at once. Accepted means stored, not yet sent.'],
+                 ['Submitter', 'Picks up the stored wire, applies the addendum, writes <code>pain.001.001.11</code> as JSON and sends it to FIS OPF.'],
+                 ['Then', 'OPF sends the wire over Fedwire or SWIFT. The rail tells Payment Exchange how it went.'],
+                 ['For how long', 'Until the banks are connected directly in the second phase. Then OPF and this bridge go away.']] }
+      ],
+      types: [
+        { n: 'WIRE-OUTBOUND-GPN', t: 'Network wires', d: 'Wires for Discover\'s network business: money owed to and by the banks and merchants on the network. Almost all of the volume. They arrive by machine through the Payment Network Gateway.' },
+        { n: 'WIRE-OUTBOUND-CORP', t: 'Corporate wires', d: 'Discover\'s own wires, such as payroll and suppliers, keyed by a person in OnePay. Same rules as a network wire today; kept apart so one can change without the other.' },
+        { n: 'WIRE-OUTBOUND-DRAWDOWN', t: 'Drawdowns', d: 'A request that another bank sends funds to us. The only kind that must name the payer\'s bank, and it uses its own type codes (<code>DRC</code>, <code>DRB</code>).' }
+      ],
+      signals: [
+        { k: 'ok', n: 'STAGE', tag: 'today', d: 'Done. The next service picks the payment up.' },
+        { k: 'stop', n: 'STAGE.STOP', tag: 'today', d: 'Refused for a business reason. The payment goes no further. The reason goes into the addendum and operators see it.' },
+        { k: 'snag', n: 'STAGE.SNAG', tag: 'today', d: 'A technical failure that outlasted every automatic replay. Parked until an operator replays it.' },
+        { k: 'pause', n: 'STAGE.PAUSE', tag: 'today', d: 'Held on purpose, for example for a sanctions review, until something releases it.' }
+      ]
+    },
+
+    journey: {
+      aria: 'Map of a wire from the sender through the stages of Payment Exchange to the wire rail and the payment engine',
+      view: [1510, 346],
+      lanes: [
+        { label: 'Senders', x: 6, y: 10, w: 300, h: 156, fill: '#E8ECF1' },
+        { label: 'Payment Exchange · one saga, one stage after another', x: 312, y: 10, w: 1052, h: 156, fill: '#E3ECFA' },
+        { label: 'Payment Exchange · the platform underneath', x: 312, y: 174, w: 730, h: 166, fill: '#EEF1F6' },
+        { label: 'Wire rail', x: 1050, y: 174, w: 314, h: 166, fill: '#E1F3EC', lb: true },
+        { label: 'Engine', x: 1372, y: 174, w: 132, h: 166, fill: '#ECECEC' }
+      ],
+      stations: [
+        { id: 'snd', x: 85, y: 105, w: 140, t: 'Sender', s: 'gateway or OnePay' },
+        { id: 'req', x: 235, y: 105, w: 140, t: 'Request API', s: 'builds and seals' },
+        { id: 'init', x: 385, y: 105, w: 140, t: 'INIT', s: 'the saga starts' },
+        { id: 'cr', x: 535, y: 105, w: 140, f: 13, t: 'CLIENTREGISTRY', s: 'may this client wire?' },
+        { id: 'bv', x: 685, y: 105, w: 140, f: 13, t: 'BANKVALIDATION', s: 'which banks exactly?' },
+        { id: 'ofac', x: 835, y: 105, w: 140, t: 'OFAC', s: 'sanctions screening' },
+        { id: 'cd', x: 985, y: 105, w: 140, f: 13.5, t: 'CLEARINGDATE', s: 'which settlement day?' },
+        { id: 'wr', x: 1135, y: 105, w: 140, t: 'WIRERAIL', s: 'hand over to the rail' },
+        { id: 'wc', x: 1285, y: 105, w: 140, f: 13.5, t: 'WIRECLEARING', s: 'final status' },
+        { id: 'ops', x: 460, y: 268, w: 150, t: 'OnePay', s: 'operators watch here' },
+        { id: 'arb', x: 835, y: 268, w: 150, t: 'Arbiter', s: 'replays late stages' },
+        { id: 'api', x: 1135, y: 268, w: 140, t: 'Wire II API', s: 'checks and stores' },
+        { id: 'sub', x: 1285, y: 268, w: 140, t: 'Submitter', s: 'writes and sends' },
+        { id: 'opf', x: 1438, y: 268, w: 120, t: 'FIS OPF', s: 'Fedwire, SWIFT' }
+      ],
+      links: [['snd', 'req'], ['req', 'init'], ['init', 'cr'], ['cr', 'bv'], ['bv', 'ofac'], ['ofac', 'cd'], ['cd', 'wr'], ['wr', 'wc'], ['wr', 'api'], ['api', 'sub'], ['sub', 'opf'], ['sub', 'wc'], ['arb', 'cd'], ['ops', 'arb']],
+      scenarios: [
+        { id: 'through', label: 'A wire goes through', color: '#0C8A68', tag: 'today', steps: [
+          { from: 'snd', to: 'req', msg: 'send a wire', title: 'Someone asks for a wire', tag: 'today',
+            what: 'The sender asks for one wire. For a network wire the sender is the Payment Network Gateway, a machine. For a corporate wire it is a person in OnePay.',
+            why: 'One request becomes one payment. Everything after this is about that one payment.',
+            carry: ['payer', 'payee', 'banks', 'amount', 'value date'],
+            set: { ribbon: 'Requested', ribbonK: 'info', seal: '????????', lines: ['amount 2,500.00 USD', 'value date 2026-12-01', 'payee bank 021000021'], facts: { 'Saga type': 'not chosen yet' } } },
+          { from: 'req', to: 'init', msg: 'INIT', title: 'The envelope is sealed and the saga starts', tag: 'today',
+            what: 'The request API builds the exchange object and seals it: the seal is the SHA-256 of its content. It chooses the saga type and publishes the first event.',
+            why: 'From here on nobody changes what is inside. The start time recorded now later becomes the creation time of the bank message.',
+            events: [ev(T + 'INIT')], lamps: { init: 'ok' },
+            set: { seal: SEAL1, ribbon: 'In the saga', facts: { 'Saga type': '<code>WIRE-OUTBOUND-GPN</code>', 'Last stage': '<code>INIT</code>', 'Started': '<code>sagaStartTimestamp</code> set' } } },
+          { from: 'init', to: 'cr', title: 'May this client send wires?', tag: 'today',
+            what: 'The client registry checks that the client and the channel it came through are enabled for wires. It adds what it found to the addendum.',
+            why: 'A service does not ask another service what it knows. It reads the addendum.',
+            fail: 'Not enabled: <code>CLIENTREGISTRY.STOP</code>, and the saga ends here.',
+            events: [ev(T + 'CLIENTREGISTRY')], lamps: { cr: 'ok' },
+            set: { notes: [N_CLIENT], facts: { 'Last stage': '<code>CLIENTREGISTRY</code>' } } },
+          { from: 'cr', to: 'bv', title: 'Which banks, exactly?', tag: 'agreed',
+            what: 'Bank validation looks the banks up in the bank directory. It found the registered name of the payee\'s bank and adds it to the addendum.',
+            why: 'It adds to what is known about a bank. It never changes which bank it is: BIC and routing number stay as sent.',
+            events: [ev(T + 'BANKVALIDATION')], lamps: { bv: 'ok' },
+            set: { notes: [N_CLIENT, { t: N_BANK, fresh: true }], facts: { 'Last stage': '<code>BANKVALIDATION</code>' } } },
+          { from: 'bv', to: 'ofac', title: 'Sanctions screening', tag: 'today',
+            what: 'The parties and banks are screened against the sanctions lists. This wire passes.',
+            why: 'No wire leaves without it.',
+            fail: 'A possible match holds the payment for a person to review. That is the scenario "Screening holds it".',
+            events: [ev(T + 'OFAC')], lamps: { ofac: 'ok' },
+            set: { notes: [N_CLIENT, N_BANK], facts: { 'Last stage': '<code>OFAC</code>' } } },
+          { from: 'ofac', to: 'cd', title: 'Which day can it settle?', tag: 'open',
+            what: 'The settlement day is fixed. The sender asked for 1 December; the wire can only settle on 2 December, so the new day goes into the addendum.',
+            why: 'The value date inside the envelope cannot be changed any more. The addendum is the only way to carry the new one.',
+            fail: 'What this stage does in detail is not written down yet. The value date in the addendum is the output the hand-over contract relies on.',
+            failLabel: 'Not settled',
+            events: [ev(T + 'CLEARINGDATE')], lamps: { cd: 'ok' },
+            set: { notes: [N_CLIENT, N_BANK, { t: N_DATE, fresh: true }], ribbon: 'Ready for the rail', facts: { 'Last stage': '<code>CLEARINGDATE</code>' } } },
+          { from: 'wr', to: 'api', msg: 'POST wire-payments', k: 'info', on: ['cd', 'wr', 'api'], title: 'Hand-over to the wire rail', tag: 'agreed',
+            what: 'Payment Exchange calls the wire rail with the envelope and its whole addendum. The rail takes a wire only when the last stage is <code>CLEARINGDATE</code>. It checks the request in four steps and stores it.',
+            why: 'Stored first, sent later. If anything fails after this point the wire is not lost.',
+            fail: 'See "The rail refuses it" and "The rail is not reachable".',
+            carry: HANDOVER,
+            set: { notes: [N_CLIENT, N_BANK, N_DATE], facts: { 'At the rail': 'being checked' } } },
+          { from: 'api', to: 'wr', msg: '202 accepted', k: 'ok', lite: true, title: 'Accepted: WIRERAIL is published', tag: 'agreed',
+            what: 'The rail answers <code>202</code> with the seal it received, the time it accepted the wire and a request id. Payment Exchange publishes <code>WIRERAIL</code>.',
+            why: 'Accepted means the rail now owns the delivery. It does not mean the bank has the wire.',
+            carry: ['exchangeObjectId', 'receivedAt', 'requestId'],
+            events: [ev(T + 'WIRERAIL')], lamps: { wr: 'ok', api: 'ok' },
+            set: { ribbon: 'With the rail', ribbonK: 'ok', facts: { 'Last stage': '<code>WIRERAIL</code>', 'At the rail': 'stored, not yet sent' } } },
+          { from: 'api', to: 'sub', k: 'info', title: 'The rail applies the addendum and writes the message', tag: 'agreed',
+            what: 'The Submitter takes the stored wire, turns the account tokens back into numbers and applies the addendum to its own copy: value date 2 December, the registered bank name. Then it writes <code>pain.001.001.11</code>.',
+            why: 'The sealed object is not touched. Only the message built from it carries the newer values.',
+            set: { facts: { 'At the rail': 'message written, addendum applied' } } },
+          { from: 'sub', to: 'opf', msg: 'pain.001 as JSON', k: 'info', title: 'Sent to the payment engine', tag: 'agreed',
+            what: 'The message goes to FIS OPF, which sends the wire over Fedwire or SWIFT to the beneficiary\'s bank.',
+            why: 'Until the banks are connected directly, OPF is the way out.',
+            fail: 'OPF down: a breaker stops the calls, the wire stays stored, and a sweeper pushes it again later. Nothing has to be sent twice by Payment Exchange.',
+            carry: ['+pain.001.001.11'], pod: true,
+            set: { facts: { 'At the rail': 'sent to OPF' } } },
+          { from: 'opf', to: 'sub', msg: 'accepted', k: 'ok', lite: true, title: 'The engine answers', tag: 'agreed',
+            what: 'OPF says whether it took the wire. The rail records the outcome of the attempt.',
+            why: 'This is the last thing the rail learns in the first phase. A later rejection by a bank does not come back this way.',
+            lamps: { sub: 'ok', opf: 'ok' },
+            set: { facts: { 'At the rail': 'delivered to OPF' } } },
+          { from: 'sub', to: 'wc', msg: 'outcome', k: 'ok', lite: true, title: 'Payment Exchange hears the outcome', tag: 'open',
+            what: 'The rail reports how it went and Payment Exchange publishes the final wire stage: <code>WIRECLEARING</code>, or <code>WIRECLEARING.STOP</code> for a rejected wire.',
+            why: 'The saga needs an end that operators and the sender can see.',
+            fail: 'How the outcome travels back is the open design question. The tab "The way back" shows both options.',
+            failLabel: 'Not settled',
+            events: [ev(T + 'WIRECLEARING')], lamps: { wc: 'ok' },
+            set: { ribbon: 'Delivered', ribbonK: 'ok', facts: { 'Last stage': '<code>WIRECLEARING</code>' } } }
+        ] },
+        { id: 'refused', label: 'The rail refuses it', color: '#C4311D', tag: 'agreed', steps: [
+          { at: 'cd', title: 'Everything passed up to here', tag: 'agreed',
+            what: 'The wire has been through every stage before the rail. This time the payee\'s bank has a routing number of eight digits.',
+            why: 'Earlier stages check what they know about. The rail is the one that knows what a bank message needs.',
+            events: UP_TO_DATE, lamps: LAMPS_TO_DATE, set: READY },
+          { from: 'wr', to: 'api', msg: 'POST wire-payments', k: 'info', on: ['cd', 'wr', 'api'], title: 'Hand-over, as always', tag: 'agreed',
+            what: 'The rail checks the request: the saga type and stage, every field against the definition, the rules between fields, and what the bank message needs.',
+            why: 'Nothing is stored and nothing is accepted until all four checks pass.',
+            carry: HANDOVER, set: { facts: { 'At the rail': 'being checked' } } },
+          { from: 'api', to: 'wr', msg: '400 REFUSED_SCHEMA_INVALID', k: 'stop', lite: true, title: 'Refused: WIRERAIL.STOP', tag: 'agreed',
+            what: 'A US routing number must have nine digits. The rail answers <code>400</code> with the code <code>REFUSED_SCHEMA_INVALID</code> and says which field broke which rule, never the value. Payment Exchange publishes <code>WIRERAIL.STOP</code>.',
+            why: 'A refusal with a listed code is final. Sending the same wire again would be refused again, so Payment Exchange never retries it.',
+            carry: ['id', 'developerText', 'isRetryable: false', 'errorDetails[]'],
+            events: [ev(T + 'WIRERAIL.STOP', 'stop')], lamps: { wr: 'stop', api: 'stop' },
+            set: { ribbon: 'Stopped', ribbonK: 'stop', notes: [N_CLIENT, N_BANK, N_DATE, { t: 'stop reason: bank code', fresh: true }], facts: { 'Last stage': '<code>WIRERAIL.STOP</code>', 'At the rail': 'not stored' } } },
+          { at: 'ops', on: ['ops', 'wr'], title: 'Operators see why', tag: 'today',
+            what: 'The stop and its reason show up in OnePay against this payment.',
+            why: 'A stopped payment is not repaired. The sender corrects the wire and sends it again: new content, new seal, a new payment.',
+            lamps: { ops: 'stop' }, set: {} }
+        ] },
+        { id: 'unreachable', label: 'The rail is not reachable', color: '#7A4FBF', tag: 'agreed', steps: [
+          { at: 'cd', title: 'Everything passed up to here', tag: 'agreed',
+            what: 'The wire is ready for the rail. This time the rail does not answer.',
+            why: 'Payment Exchange then tries again by itself, in two layers: quick repeats by the caller, then slow replays by Arbiter. The rail only has to answer.',
+            events: UP_TO_DATE, lamps: LAMPS_TO_DATE, set: READY },
+          { from: 'wr', to: 'api', msg: 'POST … no answer', k: 'snag', on: ['cd', 'wr', 'api'], title: 'The call fails', tag: 'agreed',
+            what: 'The Payment Exchange service behind the <code>WIRERAIL</code> stage calls the rail and gets a time-out, a <code>500</code> or a <code>503</code>. Anything that is not a listed refusal counts as temporary.',
+            why: 'A temporary failure is not a refusal. A refusal stops the wire for good; a temporary failure is tried again.',
+            carry: HANDOVER, lamps: { api: 'snag' }, set: { ribbon: 'No answer yet', ribbonK: 'pause', facts: { 'At the rail': 'no answer' } } },
+          { from: 'wr', to: 'api', msg: 'same POST, again', k: 'snag', on: ['wr', 'api'], title: 'Layer 1: the caller repeats at once', tag: 'agreed',
+            what: 'The same service sends the identical request again a few times, seconds apart. Still no answer, so it gives up for now. No event is published.',
+            why: 'Repeating is safe. Every attempt carries the same seal, so the rail can never store the wire twice.',
+            failLabel: 'Not written down', fail: 'How many quick repeats. The contract only says a few.',
+            carry: HANDOVER, set: { facts: { 'Quick repeats': 'used up, no answer' } } },
+          { at: 'wr', on: ['cd', 'wr', 'arb'], title: 'Layer 2: Arbiter sees an event is missing', tag: 'today',
+            what: 'Arbiter never calls the rail. It only watches the events: <code>CLEARINGDATE</code> was published, and <code>WIRERAIL</code> has not followed within the time allowed for the stage.',
+            why: 'The platform judges a stage by its event. No event in time means the stage did not happen, whatever the reason.',
+            lamps: { arb: 'info' }, set: { facts: { 'Arbiter': 'waiting time is over' } } },
+          { from: 'arb', to: 'cd', msg: 'publish again', k: 'info', on: ['arb', 'cd', 'wr'], title: 'Arbiter publishes CLEARINGDATE again', tag: 'today',
+            what: 'Arbiter publishes the previous event, <code>CLEARINGDATE</code>, a second time. The <code>WIRERAIL</code> service picks the payment up as if it had just arrived. Arbiter can do this from the other region.',
+            why: 'Replaying the event before is how the platform restarts a stage. Nothing in the payment changes.',
+            events: [ev(T + 'CLEARINGDATE', 'info', 'replayed by Arbiter')], lamps: { arb: 'ok' }, set: { facts: { 'Arbiter': 'replay 1' } } },
+          { from: 'wr', to: 'api', msg: 'POST … no answer again', k: 'snag', on: ['wr', 'api', 'arb'], title: 'The call runs again, and the loop repeats', tag: 'today',
+            what: 'The rail is called again, with the quick repeats of layer 1. If it is still down, Arbiter waits the replay time and publishes again. This goes round until the replay limit of the stage.',
+            why: 'The limit and the time between replays are set for each stage in OnePay. Limit times time is how long a wire may wait before it is parked.',
+            failLabel: 'To decide', fail: 'The limit for <code>WIRERAIL</code> in the new sagas is not set yet. One existing stage in a test environment has 20 replays, 180 seconds apart: one hour.',
+            carry: HANDOVER, set: { facts: { 'Quick repeats': 'used up again', 'Arbiter': 'replay 2, 3, … up to the limit' } } },
+          { at: 'wr', on: ['wr', 'arb'], k: 'snag', title: 'Arbiter stops: WIRERAIL.SNAG', tag: 'agreed',
+            what: 'The last allowed replay is used and the rail has still not answered. The platform publishes <code>WIRERAIL.SNAG</code>. From here nothing tries again by itself.',
+            why: 'A snag is parked, not lost and not refused. The envelope and its addendum are unchanged.',
+            events: [ev(T + 'WIRERAIL.SNAG', 'snag')], lamps: { wr: 'snag', arb: 'snag' },
+            set: { ribbon: 'Parked', ribbonK: 'snag', facts: { 'Last stage': '<code>WIRERAIL.SNAG</code>', 'Quick repeats': '', 'Arbiter': 'limit reached, stopped' } } },
+          { from: 'ops', to: 'arb', msg: 'replay by hand', k: 'info', on: ['ops', 'arb', 'cd'], title: 'An operator replays it', tag: 'today',
+            what: 'When the rail is back, an operator replays the event in OnePay by the exchange object id.',
+            why: 'After a snag only a person starts it again.',
+            lamps: { ops: 'ok', arb: 'ok' }, events: [ev(T + 'CLEARINGDATE', 'info', 'replayed by hand')], set: { facts: { 'Arbiter': 'replayed by an operator' } } },
+          { from: 'api', to: 'wr', msg: '202 accepted', k: 'ok', lite: true, on: ['wr', 'api'], title: 'This time the rail accepts', tag: 'agreed',
+            what: 'The same request, the same seal, and now a <code>202</code>. <code>WIRERAIL</code> is published and the wire goes on as in the first scenario.',
+            why: 'Nothing about the payment changed while it waited.',
+            carry: ['exchangeObjectId', 'receivedAt', 'requestId'],
+            events: [ev(T + 'WIRERAIL')], lamps: { wr: 'ok', api: 'ok' },
+            set: { ribbon: 'With the rail', ribbonK: 'ok', facts: { 'Last stage': '<code>WIRERAIL</code>', 'At the rail': 'stored, not yet sent', 'Arbiter': '' } } }
+        ] },
+        { id: 'twice', label: 'The same wire arrives twice', color: '#1F5FBF', tag: 'agreed', steps: [
+          { from: 'wr', to: 'api', msg: 'POST wire-payments', k: 'info', on: ['cd', 'wr', 'api'], title: 'The first call is stored, the answer is lost', tag: 'agreed',
+            what: 'The rail stored the wire and sent <code>202</code>, but the answer never reached Payment Exchange.',
+            why: 'This is the ordinary way a duplicate is born: the caller cannot tell "not received" from "answer lost".',
+            carry: HANDOVER, events: UP_TO_DATE, lamps: { init: 'ok', cr: 'ok', bv: 'ok', ofac: 'ok', cd: 'ok', api: 'ok' },
+            set: { seal: SEAL1, notes: [N_CLIENT, N_BANK, N_DATE], ribbon: 'Waiting for the rail', ribbonK: 'pause', facts: { 'Saga type': '<code>WIRE-OUTBOUND-GPN</code>', 'Last stage': '<code>CLEARINGDATE</code>', 'At the rail': 'stored once' } } },
+          { from: 'wr', to: 'api', msg: 'POST wire-payments, again', k: 'info', on: ['wr', 'api'], title: 'The same envelope comes again', tag: 'agreed',
+            what: 'Payment Exchange repeats the call. The rail looks at the seal first, before any other check, and finds it has this wire already.',
+            why: 'The seal is the duplicate-check key. There is no separate idempotency key to manage.',
+            carry: HANDOVER, set: { facts: { 'At the rail': 'seal recognised' } } },
+          { from: 'api', to: 'wr', msg: '202, the first answer again', k: 'ok', lite: true, title: 'The first answer is returned', tag: 'agreed',
+            what: 'The rail returns the first answer word for word: the same accepted time, the same request id. Nothing new is stored. There is no <code>409</code>.',
+            why: 'The caller gets what it missed, and the bank gets one wire.',
+            carry: ['exchangeObjectId', 'receivedAt (unchanged)', 'requestId (unchanged)'],
+            events: [ev(T + 'WIRERAIL')], lamps: { wr: 'ok' },
+            set: { ribbon: 'With the rail', ribbonK: 'ok', facts: { 'Last stage': '<code>WIRERAIL</code>', 'At the rail': 'stored once' } } }
+        ] },
+        { id: 'held', label: 'Screening holds it', color: '#D97A00', tag: 'today', steps: [
+          { from: 'bv', to: 'ofac', title: 'Screening finds a possible match', tag: 'today',
+            what: 'A name on the wire looks like a name on a sanctions list. A person has to decide.',
+            why: 'The saga cannot go forward and must not be dropped.',
+            events: [ev(T + 'INIT'), ev(T + 'CLIENTREGISTRY'), ev(T + 'BANKVALIDATION')], lamps: { init: 'ok', cr: 'ok', bv: 'ok' },
+            set: { seal: SEAL1, notes: [N_CLIENT, N_BANK], ribbon: 'In the saga', ribbonK: 'info', facts: { 'Saga type': '<code>WIRE-OUTBOUND-GPN</code>', 'Last stage': '<code>BANKVALIDATION</code>' } } },
+          { at: 'ofac', title: 'The payment is paused: OFAC.PAUSE', tag: 'today',
+            what: 'The screening service asks the platform to hold the payment. The platform publishes <code>OFAC.PAUSE</code>. No later service acts on a paused payment.',
+            why: 'A pause is a normal, visible state with a time limit, not a failure. The envelope waits where it is, complete.',
+            fail: 'A pause that outlasts its limit becomes <code>.EXPIRED</code>.',
+            failLabel: 'If nobody acts',
+            events: [ev(T + 'OFAC.PAUSE', 'pause')], lamps: { ofac: 'pause' },
+            set: { ribbon: 'Paused', ribbonK: 'pause', facts: { 'Last stage': '<code>OFAC.PAUSE</code>' } } },
+          { from: 'ofac', to: 'cd', title: 'Released, and the saga goes on', tag: 'today',
+            what: 'The reviewer clears the wire. The pause is released and <code>OFAC</code> is published. If the settlement day passed while it waited, the next stage pins a new one.',
+            why: 'This pause-and-release is the mechanism the second option on "The way back" would reuse.',
+            events: [ev(T + 'OFAC'), ev(T + 'CLEARINGDATE')], lamps: { ofac: 'ok', cd: 'ok' },
+            set: { ribbon: 'Ready for the rail', ribbonK: 'info', notes: [N_CLIENT, N_BANK, { t: N_DATE, fresh: true }], facts: { 'Last stage': '<code>CLEARINGDATE</code>' } } }
+        ] }
+      ]
+    },
+
+    lab: {
+      hint: 'Each addendum entry is one key and one value. Only the listed keys change the message.',
+      object: [
+        ['clientTransactionId', 'PAYX-20261201-000482'],
+        ['transactionAmount', '2500.00'],
+        ['currencyCode', 'USD'],
+        ['valueDate', '2026-12-01'],
+        ['payer.accountName', 'Acme Manufacturing LLC'],
+        ['payee.accountName', 'Maria Garcia'],
+        ['payeeBank.bankSystemIdentifier', 'USABA'],
+        ['payeeBank.bankCode', '021000021'],
+        ['payeeBank.bankName', 'Example Bank N.A.']
+      ],
+      tamper: { path: 'valueDate', value: '2026-12-02',
+        say: 'The seal changed from {old} to {new}. To Payment Exchange this is now a different payment: the duplicate check no longer recognises it, and every event already published points at the old seal. That is why a change after sealing travels in the addendum.' },
+      notes: [
+        { id: 'date', key: 'valueDate', value: '2026-12-02', effect: 'apply', k: 'ok', tag: 'agreed',
+          d: 'The wire cannot settle on the day asked for.',
+          verdict: ['Applied.', 'The message says 2 December. The sealed object still says 1 December and its seal is the same.'] },
+        { id: 'name', key: 'payeeBank.bankName', value: 'Example Bank National Association', effect: 'apply', k: 'ok', tag: 'agreed',
+          d: 'Bank validation found the registered name.',
+          verdict: ['Applied.', 'The name of a bank is one of the listed keys, for each of the four banks a wire can carry.'] },
+        { id: 'code', key: 'payeeBank.bankCode', value: '123456789', effect: 'keep', k: 'pause', tag: 'agreed',
+          d: 'Someone tries to change the routing number with an addendum entry.',
+          verdict: ['Kept, not applied.', 'An entry may add to what is known about a bank. It may never change which bank it is: BIC, clearing system and bank code are not override keys.'] },
+        { id: 'absent', key: 'firstIntermediaryBank.bankName', value: 'Example Correspondent Bank', effect: 'keep', k: 'pause', tag: 'proposed',
+          d: 'An entry about a bank this wire does not have.',
+          verdict: ['Kept, not applied.', 'There is no first intermediary bank in the envelope, so there is nothing to replace. The wire is still accepted.'] },
+        { id: 'other', key: 'clientName', value: 'Acme Manufacturing', effect: 'keep', k: 'info', tag: 'agreed',
+          d: 'An entry another service added for its own use.',
+          verdict: ['Kept, not applied.', 'Most addendum entries are not for the rail at all. Only 29 keys change the message: the value date, and the name and six address fields of four banks. The rest ride along untouched.'] }
+      ]
+    },
+
+    back: {
+      aria: 'Map of the two ways the outcome of a wire gets back from the wire rail to Payment Exchange',
+      view: [1510, 418],
+      lanes: [
+        { label: 'Payment Exchange', x: 6, y: 10, w: 1498, h: 230, fill: '#E3ECFA' },
+        { label: 'Wire rail', x: 6, y: 248, w: 820, h: 164, fill: '#E1F3EC' },
+        { label: 'Payment engine', x: 834, y: 248, w: 300, h: 164, fill: '#ECECEC' }
+      ],
+      stations: [
+        { id: 'wr', x: 170, y: 95, w: 170, t: 'WIRERAIL', s: 'hands the wire over' },
+        { id: 'cb', x: 560, y: 95, w: 180, t: 'Outcome endpoint', s: 'takes the rail\'s answer' },
+        { id: 'kh', x: 830, y: 180, w: 160, below: true, t: 'Kharon API', s: 'releases a pause' },
+        { id: 'wc', x: 1100, y: 95, w: 170, t: 'WIRECLEARING', s: 'final status' },
+        { id: 'nx', x: 1370, y: 95, w: 190, t: 'Later stages', s: 'and anyone reading events' },
+        { id: 'api', x: 170, y: 345, w: 170, t: 'Wire II API', s: 'checks and stores' },
+        { id: 'sub', x: 560, y: 345, w: 170, t: 'Submitter', s: 'writes and sends' },
+        { id: 'opf', x: 985, y: 345, w: 160, t: 'FIS OPF', s: 'Fedwire, SWIFT' }
+      ],
+      links: [['wr', 'api'], ['api', 'sub'], ['sub', 'opf'], ['sub', 'cb'], ['cb', 'wc'], ['cb', 'kh'], ['kh', 'wc'], ['wc', 'nx']],
+      scenarios: [
+        { id: 'full', label: 'Send the envelope back', color: '#1F5FBF', tag: 'agreed', steps: [
+          { from: 'wr', to: 'api', msg: 'POST wire-payments', k: 'info', title: 'Hand-over', tag: 'agreed',
+            what: 'Payment Exchange gives the rail the sealed object and its addendum. Two entries matter here: a later value date and the registered bank name.',
+            why: 'The rail needs both to write the bank message. This step is the same in both options.',
+            carry: HANDOVER, events: [ev(T + 'CLEARINGDATE')],
+            set: { seal: SEAL1, notes: [N_BANK, N_DATE], ribbon: 'Handed over', ribbonK: 'info', facts: { 'Seal': 'first id', 'Kept by': 'the rail, in its store' } } },
+          { from: 'api', to: 'wr', msg: '202 accepted', k: 'ok', lite: true, title: 'Accepted', tag: 'agreed',
+            what: 'The rail stores the wire and answers. <code>WIRERAIL</code> is published.',
+            why: 'From now on only the rail holds a working copy of this payment.',
+            carry: ['exchangeObjectId', 'receivedAt', 'requestId'], events: [ev(T + 'WIRERAIL')], lamps: { wr: 'ok', api: 'ok' }, set: { ribbon: 'With the rail', ribbonK: 'ok' } },
+          { from: 'api', to: 'sub', k: 'info', title: 'The rail applies the addendum to its copy', tag: 'agreed',
+            what: 'Value date and bank name are replaced in the rail\'s copy, and the bank message is written from it.',
+            why: 'The copy now differs from the sealed object, so the first seal no longer describes it.',
+            set: { facts: { 'Rail\'s copy': 'value date and bank name replaced' } } },
+          { from: 'sub', to: 'opf', msg: 'pain.001 as JSON', k: 'info', title: 'Sent', tag: 'agreed',
+            what: 'The message goes to FIS OPF.', why: 'Same in both options.', carry: ['+pain.001.001.11'], set: {} },
+          { from: 'opf', to: 'sub', msg: 'accepted', k: 'ok', lite: true, title: 'The engine answers', tag: 'agreed',
+            what: 'OPF took the wire. The rail knows the outcome.', why: 'Same in both options.', lamps: { opf: 'ok', sub: 'ok' }, set: {} },
+          { from: 'sub', to: 'cb', msg: 'POST record-wire-outcome', k: 'info', title: 'The rail sends everything back', tag: 'agreed',
+            what: 'The rail calls Payment Exchange with the whole payment block: the object <b>with the addendum applied</b>, the identifiers, and the outcome (status, time, end-to-end reference, a reason if rejected).',
+            why: 'Payment Exchange kept no working copy, so the full payload has to make the return trip.',
+            fail: 'The endpoint is down: the rail keeps the outcome and tries again until the wire is marked as reported.',
+            carry: ['+exchangeObject, changed', 'exchangeObjectId', 'paymentLifecycleId', 'railStatus', 'railOutcomeTimestamp', 'rejectionReason'],
+            set: { broken: true, notes: [{ t: N_BANK, off: true }, { t: N_DATE, off: true }], ribbon: 'Coming back, changed', ribbonK: 'pause', facts: { 'Seal': 'no longer matches the content' } } },
+          { from: 'cb', to: 'wc', k: 'ok', title: 'Payment Exchange seals it a second time', tag: 'agreed',
+            what: 'The returned object is not the one that was sealed, so Payment Exchange computes a second id for it. The first id lives on as <code>paymentLifecycleId</code> and ties the two together. Then it publishes <code>WIRECLEARING</code>.',
+            why: 'This is how the rule "an exchange object never changes" is kept. The first object stays untouched under its id; the changed one counts as a second object with its own id. The rail never computes an id. Only Payment Exchange seals.',
+            failLabel: 'The price', fail: 'One payment now has two ids: events before the rail sit under the first, events after it under the second. Payment Exchange has to trust that the rail applied the addendum correctly.',
+            events: [ev(T + 'WIRECLEARING')], lamps: { cb: 'ok', wc: 'ok' },
+            set: { broken: false, seal: SEAL2, lines: ['amount 2,500.00 USD', 'value date 2026-12-02', 'payee bank 021000021'], ribbon: 'Cleared', ribbonK: 'ok', facts: { 'Seal': 'second id', 'Lifecycle id': 'the first id' } } },
+          { from: 'wc', to: 'nx', k: 'ok', title: 'Later stages read the changed object', tag: 'open',
+            what: 'Whatever comes next sees an object that already holds the newer values, under the second id.',
+            why: 'This is the one thing this option buys: nobody downstream has to read the addendum and apply it.',
+            fail: 'Whether the addendum comes back as well was left open. Payment Exchange has said they need not.',
+            failLabel: 'Not settled', lamps: { nx: 'ok' }, set: {} }
+        ] },
+        { id: 'pause', label: 'Pause, then release', color: '#D97A00', tag: 'proposed', steps: [
+          { from: 'wr', to: 'api', msg: 'POST wire-payments', k: 'info', title: 'Hand-over', tag: 'agreed',
+            what: 'Exactly as in the first option: the sealed object and its addendum go to the rail.',
+            why: 'The rail still needs everything to write the bank message. The hand-over does not change.',
+            carry: HANDOVER, events: [ev(T + 'CLEARINGDATE')],
+            set: { seal: SEAL1, notes: [N_BANK, N_DATE], ribbon: 'Handed over', ribbonK: 'info', facts: { 'Seal': 'first id', 'Kept by': 'the rail, and Payment Exchange' } } },
+          { from: 'api', to: 'wr', msg: '202 accepted', k: 'ok', lite: true, title: 'Accepted', tag: 'agreed',
+            what: 'The rail stores the wire and answers. <code>WIRERAIL</code> is published.',
+            why: 'Same as the first option.',
+            carry: ['exchangeObjectId', 'receivedAt', 'requestId'], events: [ev(T + 'WIRERAIL')], lamps: { wr: 'ok', api: 'ok' }, set: { ribbon: 'With the rail', ribbonK: 'ok' } },
+          { at: 'wc', on: ['wr', 'wc'], title: 'Payment Exchange pauses its own payment', tag: 'proposed',
+            what: 'Instead of forgetting the payment until the rail calls back, Payment Exchange holds it: it publishes <code>WIRECLEARING.PAUSE</code>. The envelope and its addendum stay there, complete and unchanged.',
+            why: 'This is the difference. Payment Exchange keeps the payload itself, so nothing has to bring it back.',
+            fail: 'A pause has a time limit. How long a wire may wait for the rail has to be set.',
+            failLabel: 'To decide',
+            events: [ev(T + 'WIRECLEARING.PAUSE', 'pause')], lamps: { wc: 'pause' },
+            set: { ribbon: 'Paused in Payment Exchange', ribbonK: 'pause' } },
+          { from: 'api', to: 'sub', k: 'info', title: 'The rail applies the addendum to its copy', tag: 'agreed',
+            what: 'Value date and bank name are replaced in the rail\'s copy, and the bank message is written from it.',
+            why: 'The rail\'s copy is working material. It will not travel anywhere.',
+            set: { facts: { 'Rail\'s copy': 'value date and bank name replaced' } } },
+          { from: 'sub', to: 'opf', msg: 'pain.001 as JSON', k: 'info', title: 'Sent', tag: 'agreed',
+            what: 'The message goes to FIS OPF.', why: 'Same in both options.', carry: ['+pain.001.001.11'], set: {} },
+          { from: 'opf', to: 'sub', msg: 'accepted', k: 'ok', lite: true, title: 'The engine answers', tag: 'agreed',
+            what: 'OPF took the wire. The rail knows the outcome.', why: 'Same in both options.', lamps: { opf: 'ok', sub: 'ok' }, set: {} },
+          { from: 'sub', to: 'cb', msg: 'outcome only', k: 'info', lite: true, title: 'The rail sends a slip, not the envelope', tag: 'proposed',
+            what: 'The rail sends back the identifiers it was given and the outcome. No exchange object, no addendum.',
+            why: 'Payment Exchange already holds the payment. It only needs to know which one, and how it went.',
+            fail: 'Who makes this call is open: the rail to an endpoint Payment Exchange owns, as drawn, or the rail straight to the Kharon API.',
+            failLabel: 'To decide',
+            carry: ['exchangeObjectId', 'paymentLifecycleId', 'railStatus', 'railOutcomeTimestamp', 'rejectionReason'], set: {} },
+          { from: 'cb', to: 'kh', msg: 'acknowledge-event', k: 'info', title: 'The pause is released', tag: 'proposed',
+            what: 'The paused event is released through the Kharon API with the new status.',
+            why: 'Releasing a pause is something the platform already does for a screening review. Nothing new has to be invented.',
+            fail: 'Which id the release takes, and whether the outcome is added to the addendum at this moment.',
+            failLabel: 'To decide', lamps: { cb: 'ok', kh: 'ok' }, set: {} },
+          { from: 'kh', to: 'wc', k: 'ok', title: 'WIRECLEARING is published, same seal', tag: 'proposed',
+            what: 'The saga goes on with the envelope exactly as it was sealed at the start. No second id.',
+            why: 'Nothing came back changed, so there is nothing to seal again.',
+            events: [ev(T + 'WIRECLEARING')], lamps: { wc: 'ok' },
+            set: { ribbon: 'Cleared', ribbonK: 'ok', notes: [N_BANK, N_DATE, { t: 'rail outcome: delivered', fresh: true }], facts: { 'Seal': 'first id, unchanged' } } },
+          { from: 'wc', to: 'nx', k: 'ok', title: 'Later stages read the envelope and its addendum', tag: 'open',
+            what: 'Whatever comes next sees the original object and the addendum beside it. The newer value date exists only in the addendum.',
+            why: 'The record of what was asked for stays intact.',
+            fail: 'Anyone who needs the wire as it was sent must apply the addendum by the same rules as the rail. Two places doing the same thing can drift apart.',
+            failLabel: 'The cost', lamps: { nx: 'ok' }, set: {} }
+        ] }
+      ],
+      compare: [
+        ['Comes back', 'The whole payment block, object changed, plus the outcome', 'The identifiers and the outcome'],
+        ['Exchange object', 'A changed copy returns and replaces the original', 'Never leaves Payment Exchange changed'],
+        ['Exchange object id', 'Computed a second time; the first becomes the lifecycle id', 'One id from start to end'],
+        ['Later stages see', 'The newer values inside the object', 'The original object, with the newer values in the addendum'],
+        ['Rail depends on', 'One endpoint owned by Payment Exchange', 'The same, or the Kharon API if it calls the release itself'],
+        ['Standing', 'Written in the hand-over contract; called low priority', 'Preferred in discussion; not decided, details missing']
+      ],
+      asks: [
+        'Is "pause, then release" the chosen way?',
+        'Who calls the release: the wire rail, or an endpoint of Payment Exchange on its behalf?',
+        'Which identifier does the release take, and does the hand-over already carry it?',
+        'What goes with the release: status, outcome time, end-to-end reference, rejection reason?',
+        'Do later stages and readers of events apply the addendum themselves when they need the wire as sent?',
+        'Does the hand-over carry the whole addendum, or only the entries the rail may apply?'
+      ]
+    },
+
+    words: [
+      { t: 'Saga', tag: 'today', d: 'The whole trip of one payment through Payment Exchange. Moves forward only.' },
+      { t: 'Saga type', tag: 'today', d: 'What the payment is meant to do. Capitals with hyphens, general to specific: rail, direction, kind. Fixed for the life of the saga.' },
+      { t: 'WIRE-OUTBOUND-GPN', tag: 'agreed', d: 'Saga type for wires of Discover\'s network business.' },
+      { t: 'WIRE-OUTBOUND-CORP', tag: 'agreed', d: 'Saga type for Discover\'s own corporate wires, keyed by hand.' },
+      { t: 'WIRE-OUTBOUND-DRAWDOWN', tag: 'agreed', d: 'Saga type for a request that another bank sends funds to us.' },
+      { t: 'WIRE-OUTBOUND', tag: 'today', d: 'The wire saga Capital One already runs. The three new ones are modelled on it.' },
+      { t: 'Stage', tag: 'today', d: 'One job in a saga, named after the service that does it. One word in capitals.' },
+      { t: 'Event', tag: 'today', d: 'The message published when a stage is done: saga type, colon, stage.' },
+      { t: 'INIT', tag: 'today', d: 'First stage. The request API has built and sealed the payment.' },
+      { t: 'CLIENTREGISTRY', tag: 'today', d: 'Checks the client and its channel are enabled for wires.' },
+      { t: 'BANKVALIDATION', tag: 'agreed', d: 'Looks the banks up and adds their registered name and address to the addendum.' },
+      { t: 'OFAC', tag: 'today', d: 'Sanctions screening. Can pause the payment for a review.' },
+      { t: 'CLEARINGDATE', tag: 'open', d: 'Fixes the settlement day. The stage after which a wire is handed to the rail. Its details are not written down yet.' },
+      { t: 'WIRERAIL', tag: 'agreed', d: 'Published when the wire rail has accepted the wire.' },
+      { t: 'WIRECLEARING', tag: 'open', d: 'The final wire stage, published when the outcome is known.' },
+      { t: '.STOP', tag: 'today', d: 'Ending of an event name: refused for a business reason. Final.' },
+      { t: '.SNAG', tag: 'today', d: 'Ending: a technical failure after all automatic replays. Parked until replayed by hand.' },
+      { t: '.PAUSE', tag: 'today', d: 'Ending: held on purpose until released. Has a time limit.' },
+      { t: '.EXPIRED', tag: 'today', d: 'Ending: a pause reached its time limit.' },
+      { t: '.COMPLETE', tag: 'today', d: 'Ending on the saga type itself: the saga finished successfully.' },
+      { t: 'Exchange object', tag: 'today', d: 'The payment itself. Never changed once built.' },
+      { t: 'exchangeObjectId', tag: 'today', d: 'The seal: SHA-256 of the exchange object. Also the duplicate-check key at the rail. Often shortened to EOID.' },
+      { t: 'paymentLifecycleId', tag: 'agreed', d: 'The first exchange object id of a payment. Stays the same if the object is ever sealed again.' },
+      { t: 'Addendum', tag: 'today', d: 'What services learned after sealing, as key and value entries that travel with the exchange object. Drawn on this page as yellow notes. Services add to it; nobody edits the object.' },
+      { t: 'Override key', tag: 'agreed', d: 'One of 29 addendum keys the rail applies to its copy: the value date, and the name and six address fields of four banks.' },
+      { t: 'sagaStartTimestamp', tag: 'agreed', d: 'When the saga started. Becomes the creation time of the bank message.' },
+      { t: 'sagaStageCompletedName', tag: 'agreed', d: 'The stage just completed. The rail takes a wire only when it says CLEARINGDATE.' },
+      { t: 'Arbiter', tag: 'today', d: 'Platform service that replays an event when the next stage is late, also from the other region.' },
+      { t: 'Replay', tag: 'today', d: 'Publishing an event again so the next service tries again. Automatic up to a limit, then by hand in OnePay.' },
+      { t: 'Kharon API', tag: 'today', d: 'Platform API that releases a paused event.' },
+      { t: 'Chronos', tag: 'today', d: 'Platform store of events. Six months of events can be read back by exchange object id.' },
+      { t: 'OnePay', tag: 'today', d: 'The screens where operators see every saga, stage by stage, and where a person keys a corporate wire.' },
+      { t: 'Payment Network Gateway', tag: 'agreed', d: 'The system on the network side that turns its files into one wire request each.' },
+      { t: 'Wire rail', tag: 'agreed', d: 'Wire II API and Submitter together: from the hand-over to the payment engine.' },
+      { t: 'Wire II API', tag: 'agreed', d: 'Takes the hand-over, checks it, stores it, answers 202.' },
+      { t: 'Submitter', tag: 'agreed', d: 'Applies the addendum, writes the bank message, sends it to FIS OPF, reports the outcome.' },
+      { t: 'pain.001.001.11', tag: 'agreed', d: 'The ISO 20022 message that instructs a credit transfer. Sent to OPF as JSON.' },
+      { t: 'FIS OPF', tag: 'agreed', d: 'The payment engine that sends the wire over Fedwire or SWIFT in the first phase.' },
+      { t: 'REFUSED_ codes', tag: 'agreed', d: 'The rail\'s final refusals. Payment Exchange answers them with WIRERAIL.STOP and never retries.' }
+    ],
+    open: [
+      'The final order of stages for the three new wire sagas, and whether a fraud, funds or currency stage sits before the rail.',
+      'What CLEARINGDATE does in detail, and that its name is the final one.',
+      'How the outcome gets back: the envelope, or pause and release.',
+      'Who creates the end-to-end reference (UETR) of a wire. No field of the exchange object carries one today.',
+      'Whether the new sagas end with a COMPLETE event as today\'s wire saga does.',
+      'What happens in Payment Exchange after the final wire stage: status to the sender, reports.'
+    ]
+  };
+})();
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var D = window.WIRE;
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var NS = 'http://www.w3.org/2000/svg';
+  function h(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+  function s(tag, attrs) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+  function chip(tag) { return tag ? '<span class="chip ' + tag + '">' + D.tags[tag] + '</span>' : ''; }
+  function lamp(k) { return '<span class="lamp k-' + k + '"></span>'; }
+
+  /* SHA-256 of a short ASCII text, so the seal on the bench is a real hash of what is shown */
+  function sha256(a) {
+    function r(v, n) { return v >>> n | v << 32 - n; }
+    var m = Math.pow, M = m(2, 32), i, j, out = '', w = [], bl = a.length * 8, H = sha256.h = sha256.h || [], K = sha256.k = sha256.k || [], pc = K.length, ic = {};
+    for (var c = 2; pc < 64; c++) { if (!ic[c]) { for (i = 0; i < 313; i += c) ic[i] = c; H[pc] = m(c, .5) * M | 0; K[pc++] = m(c, 1 / 3) * M | 0; } }
+    a += '\x80'; while (a.length % 64 - 56) a += '\x00';
+    for (i = 0; i < a.length; i++) { j = a.charCodeAt(i); if (j >> 8) return ''; w[i >> 2] |= j << (3 - i) % 4 * 8; }
+    w[w.length] = bl / M | 0; w[w.length] = bl;
+    for (j = 0; j < w.length;) {
+      var W = w.slice(j, j += 16), o = H; H = H.slice(0, 8);
+      for (i = 0; i < 64; i++) {
+        var w15 = W[i - 15], w2 = W[i - 2], A = H[0], E = H[4];
+        var t1 = H[7] + (r(E, 6) ^ r(E, 11) ^ r(E, 25)) + (E & H[5] ^ ~E & H[6]) + K[i] + (W[i] = i < 16 ? W[i] : W[i - 16] + (r(w15, 7) ^ r(w15, 18) ^ w15 >>> 3) + W[i - 7] + (r(w2, 17) ^ r(w2, 19) ^ w2 >>> 10) | 0);
+        var t2 = (r(A, 2) ^ r(A, 13) ^ r(A, 22)) + (A & H[1] ^ A & H[2] ^ H[1] & H[2]);
+        H = [t1 + t2 | 0].concat(H); H[4] = H[4] + t1 | 0;
+      }
+      for (i = 0; i < 8; i++) H[i] = H[i] + o[i] | 0;
+    }
+    for (i = 0; i < 8; i++) for (j = 3; j + 1; j--) { var b = H[i] >> j * 8 & 255; out += (b < 16 ? '0' : '') + b.toString(16); }
+    return out;
+  }
+  window.__sha256 = sha256;
+
+  /* the envelope: sealed exchange object, notes pinned to it, a ribbon for where it stands */
+  function envelope(st, hot) {
+    var id = st.seal || D.sampleSeal;
+    var notes = (st.notes || []).map(function (n, i) {
+      if (typeof n === 'string') n = { t: n };
+      return '<div class="sticky' + (n.off ? ' off' : '') + (n.fresh ? ' new' : '') + (n.anim ? ' in' : '') + '" style="--r:' + [-3, 2, -1.5, 3, -2][i % 5] + 'deg" title="' + n.t + '">' + n.t + '</div>';
+    }).join('');
+    return '<div class="env' + (st.broken ? ' broken' : '') + (hot ? ' hot-' + hot : '') + '">' +
+      '<div class="body"><div class="lines">' + (st.lines || D.sampleLines).join('<br>') + '</div></div>' +
+      '<div class="sealw"><span>' + id.slice(0, 4) + '<br>…' + id.slice(-4) + '</span></div>' +
+      '<div class="label">exchange object<br>' + (st.broken ? 'seal broken' : 'sealed') + '</div>' +
+      '<div class="stickies">' + notes + '</div>' +
+      (st.ribbon ? '<div class="ribbon k-' + (st.ribbonK || 'info') + '">' + st.ribbon + '</div>' : '') +
+      '</div>';
+  }
+
+  if (/[?&]still/.test(location.search)) document.documentElement.classList.add('still'); /* for screen captures: no animation */
+  var state = { tab: 'idea', word: null, flow: {}, notes: {}, tamper: false, timer: null };
+  var players = {};
+
+  /* ---------------- tabs ---------------- */
+  function buildTabs() {
+    var nav = $('#tabs');
+    D.tabs.forEach(function (t, i) {
+      var b = h('button', 'tab', '<span class="dot"></span>' + t.label);
+      b.setAttribute('role', 'tab'); b.id = 't-' + t.id; b.style.setProperty('--c', t.color);
+      b.setAttribute('aria-controls', 'p-' + t.id);
+      b.title = 'Key ' + (i + 1);
+      b.onclick = function () { show(t.id); };
+      nav.appendChild(b);
+      var p = $('#p-' + t.id);
+      p.setAttribute('aria-labelledby', b.id);
+      var lead = h('div', 'lead', '<span class="kick">' + t.kick + '</span><p>' + t.lead + '</p>');
+      lead.style.setProperty('--c', t.color);
+      p.appendChild(lead);
+    });
+    $('#legend').innerHTML = chip('agreed') + ' in the hand-over contract &nbsp; ' + chip('today') + ' how Payment Exchange works now &nbsp; ' + chip('proposed') + ' suggested, not settled &nbsp; ' + chip('open') + ' nobody has decided';
+  }
+  function show(id, keepHash) {
+    stop();
+    state.tab = id;
+    D.tabs.forEach(function (t) {
+      $('#t-' + t.id).setAttribute('aria-selected', t.id === id ? 'true' : 'false');
+      $('#p-' + t.id).classList.toggle('on', t.id === id);
+    });
+    if (players[id]) players[id].render(true);
+    if (!keepHash) setHash();
+  }
+  function setHash() {
+    var x = '#' + state.tab;
+    if (state.tab === 'idea' && state.word) x += '-' + state.word;
+    if (players[state.tab]) { var f = state.flow[state.tab]; x += '-' + f.sc + '-' + (f.i + 1); }
+    if (state.tab === 'notes') { var on = Object.keys(state.notes).filter(function (k) { return state.notes[k]; }); if (state.tamper) on.push('tamper'); if (on.length) x += '-' + on.join('.'); }
+    try { history.replaceState(null, '', x); } catch (e) { /* file pages may refuse: the page still works */ }
+  }
+
+  /* ---------------- tab 1: the idea ---------------- */
+  function buildIdea() {
+    var p = $('#p-idea'), I = D.idea;
+    var route = h('div', 'wire', '<span class="lbl">The route</span>' + I.route.map(function (r) { return '<span class="pay' + (r.big ? ' big' : '') + '" title="' + (r.tip || '') + '">' + r.t + '</span>'; }).join('<span aria-hidden="true">→</span>'));
+    route.style.margin = '0 0 12px';
+    p.appendChild(route);
+    var grid = h('div', 'idea');
+    var left = h('div', 'stage-env');
+    left.innerHTML = '<p class="h">Five Payment Exchange words carry the subject. Pick one.</p><div class="words" id="words"></div><div id="ideaEnv"></div><p class="envcap" id="ideaCap"></p>';
+    var right = h('div', 'card def'); right.id = 'ideaDef';
+    grid.appendChild(left); grid.appendChild(right); p.appendChild(grid);
+    I.words.forEach(function (w) {
+      var b = h('button', 'word', w.label); b.dataset.id = w.id;
+      b.onclick = function () { pickWord(w.id); setHash(); };
+      if (w.apart) { b.classList.add('apart'); $('#words', left).appendChild(h('span', 'sep', w.apart)); }
+      $('#words', left).appendChild(b);
+    });
+    var t = h('div'); t.innerHTML = '<p class="h" style="margin-top:18px">Three kinds of outbound wire, three saga types ' + chip('agreed') + '</p><div class="types">' + I.types.map(function (x) {
+      return '<div class="type"><b>' + x.n + '</b>' + x.t + '<span>' + x.d + '</span></div>';
+    }).join('') + '</div><p class="h" style="margin-top:18px">How an event name ends tells you how the stage ended</p><div class="signals">' + I.signals.map(function (x) {
+      return '<div class="sig">' + lamp(x.k) + ' <b>' + x.n + '</b> ' + chip(x.tag) + '<p>' + x.d + '</p></div>';
+    }).join('') + '</div>';
+    p.appendChild(t);
+    pickWord(state.word || I.words[0].id);
+  }
+  function pickWord(id) {
+    var I = D.idea, w = I.words.filter(function (x) { return x.id === id; })[0] || I.words[0];
+    state.word = w.id;
+    document.querySelectorAll('#words .word').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.id === w.id ? 'true' : 'false'); });
+    $('#ideaEnv').innerHTML = envelope(w.env || I.env, w.hot);
+    $('#ideaCap').innerHTML = w.cap || '';
+    $('#ideaDef').innerHTML = '<h3>' + w.title + ' ' + chip(w.tag) + '</h3><dl>' + w.rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>';
+  }
+
+  /* ---------------- flow player (journey, back) ---------------- */
+  function Player(key) {
+    var F = D[key], p = $('#p-' + key), self = this;
+    state.flow[key] = { sc: F.scenarios[0].id, i: 0 };
+    var bar = h('div', 'bar');
+    F.scenarios.forEach(function (sc) {
+      var b = h('button', 'pill', sc.label); b.dataset.id = sc.id; b.style.setProperty('--c', sc.color || 'var(--ink)');
+      b.onclick = function () { stop(); state.flow[key] = { sc: sc.id, i: 0 }; self.render(true); setHash(); };
+      bar.appendChild(b);
+    });
+    bar.appendChild(h('span', 'gap'));
+    var prev = h('button', 'ctl', '◀'), next = h('button', 'ctl', '▶'), play = h('button', 'ctl', 'Play'), count = h('span', 'count');
+    prev.setAttribute('aria-label', 'Previous step'); next.setAttribute('aria-label', 'Next step');
+    prev.onclick = function () { stop(); self.go(-1); }; next.onclick = function () { stop(); self.go(1); };
+    play.onclick = function () { state.timer ? stop() : start(self); };
+    bar.appendChild(prev); bar.appendChild(count); bar.appendChild(next); bar.appendChild(play);
+    p.appendChild(bar);
+    this.play = play;
+
+    var box = h('div', 'mapbox');
+    var svg = s('svg', { 'class': 'map', viewBox: '0 0 ' + F.view[0] + ' ' + F.view[1], role: 'img', 'aria-label': F.aria });
+    F.lanes.forEach(function (l) {
+      var lx = l.x == null ? 6 : l.x, lw = l.w == null ? F.view[0] - 12 : l.w;
+      svg.appendChild(s('rect', { x: lx, y: l.y, width: lw, height: l.h, rx: 10, fill: l.fill, opacity: .55 }));
+      var t = s('text', { x: lx + 12, y: l.lb ? l.y + l.h - 10 : l.y + 20, 'class': 'lane-t' }); t.textContent = l.label; svg.appendChild(t);
+    });
+    var pos = {};
+    F.stations.forEach(function (st) { pos[st.id] = st; st.w = st.w || 156; st.h = st.h || 52; });
+    var gl = s('g', {}); svg.appendChild(gl);
+    F.links.forEach(function (l) { var a = pos[l[0]], b = pos[l[1]]; gl.appendChild(s('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'class': 'track' })); });
+    var live = s('line', { 'class': 'track live', x1: 0, y1: 0, x2: 0, y2: 0 }); svg.appendChild(live);
+    var gs = {};
+    F.stations.forEach(function (st) {
+      svg.appendChild(s('rect', { x: st.x - st.w / 2, y: st.y - st.h / 2, width: st.w, height: st.h, rx: 8, fill: '#fff' }));
+      var g = s('g', { 'class': 'st' });
+      g.appendChild(s('rect', { x: st.x - st.w / 2, y: st.y - st.h / 2, width: st.w, height: st.h, rx: 8 }));
+      var t1 = s('text', { x: st.x, y: st.y - (st.s ? 3 : -5), 'text-anchor': 'middle', 'class': 's1' }); if (st.f) t1.style.fontSize = st.f + 'px'; t1.textContent = st.t; g.appendChild(t1);
+      if (st.s) { var t2 = s('text', { x: st.x, y: st.y + 15, 'text-anchor': 'middle', 'class': 's2' }); t2.textContent = st.s; g.appendChild(t2); }
+      var lc = s('circle', { cx: st.x + st.w / 2 - 4, cy: st.y - st.h / 2 + 4, r: 7, 'class': 'lampc' }); g.appendChild(lc);
+      svg.appendChild(g); gs[st.id] = { g: g, lamp: lc };
+    });
+    var mg = s('g', {}); var mbg = s('rect', { 'class': 'msgbg', rx: 5, height: 22 }); var mt = s('text', { 'class': 'msg', 'text-anchor': 'middle' }); mg.appendChild(mbg); mg.appendChild(mt); svg.appendChild(mg);
+    var pod = s('g', { 'class': 'pod' });
+    var pr = s('rect', { x: -17, y: -12, width: 34, height: 24, rx: 3 }), pc = s('circle', { cx: 0, cy: 1, r: 5 }), pn = s('rect', { x: 8, y: -16, width: 11, height: 9, 'class': 'n' });
+    pod.appendChild(pr); pod.appendChild(pc); pod.appendChild(pn); svg.appendChild(pod);
+    box.appendChild(svg); p.appendChild(box);
+
+    var under = h('div', 'under');
+    var stepc = h('div', 'card stepc'), nowc = h('div', 'card nowc'), logc = h('div', 'card logc');
+    under.appendChild(stepc); under.appendChild(nowc); under.appendChild(logc); p.appendChild(under);
+    if (F.compare) {
+      var c = h('div', 'cmp'); c.id = key + 'Cmp'; p.appendChild(c);
+      var a = h('div'); a.innerHTML = '<p class="h" style="margin-top:16px">Still to settle before either way back is built ' + chip('open') + '</p><ul class="asks">' + F.asks.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>'; p.appendChild(a);
+    }
+
+    function scenario() { var f = state.flow[key]; return F.scenarios.filter(function (x) { return x.id === f.sc; })[0] || F.scenarios[0]; }
+    var colours = { ok: 'var(--go)', stop: 'var(--stop)', snag: 'var(--snag)', pause: 'var(--pause)', info: 'var(--payx)' };
+
+    this.go = function (d) { var f = state.flow[key], n = scenario().steps.length; var j = Math.max(0, Math.min(n - 1, f.i + d)); if (j !== f.i) { f.i = j; self.render(); setHash(); } return j === n - 1; };
+    this.render = function (jump) {
+      var f = state.flow[key], sc = scenario(), steps = sc.steps, i = Math.min(f.i, steps.length - 1), st = steps[i];
+      f.i = i;
+      bar.querySelectorAll('.pill').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.id === sc.id ? 'true' : 'false'); });
+      prev.disabled = i === 0; next.disabled = i === steps.length - 1;
+      count.textContent = 'Step ' + (i + 1) + ' of ' + steps.length;
+      /* cumulative state, lamps and events */
+      var cur = { notes: [], facts: {} }, lamps = {}, events = [];
+      for (var k = 0; k <= i; k++) {
+        var x = steps[k], set = x.set || {};
+        for (var a in set) { if (a === 'facts') { for (var b in set.facts) cur.facts[b] = set.facts[b]; } else cur[a] = set[a]; }
+        for (var l in (x.lamps || {})) lamps[l] = x.lamps[l];
+        (x.events || []).forEach(function (e) { events.push({ e: e, fresh: k === i }); });
+      }
+      var before = jump ? null : self.shown;
+      cur.notes = (cur.notes || []).map(function (n) { n = typeof n === 'string' ? { t: n } : { t: n.t, off: n.off, fresh: n.fresh }; n.anim = !!before && before.indexOf(n.t + (n.off ? '|off' : '')) < 0; return n; });
+      self.shown = cur.notes.map(function (n) { return n.t + (n.off ? '|off' : ''); });
+      /* map */
+      var on = st.on || [st.from, st.to, st.at].filter(Boolean);
+      F.stations.forEach(function (q) {
+        gs[q.id].g.classList.toggle('on', on.indexOf(q.id) >= 0);
+        gs[q.id].lamp.style.fill = lamps[q.id] ? colours[lamps[q.id]] : '';
+      });
+      var A = pos[st.from || st.at], B = pos[st.to || st.at];
+      if (st.from && st.to) {
+        live.setAttribute('x1', A.x); live.setAttribute('y1', A.y); live.setAttribute('x2', B.x); live.setAttribute('y2', B.y);
+        live.style.display = ''; live.style.setProperty('--c', colours[st.k || 'info']);
+      } else live.style.display = 'none';
+      if (st.msg) {
+        var mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2 + (A.y === B.y ? 49 : 4), wdt = st.msg.length * 7.7 + 16;
+        if (A.y !== B.y) mx += (mx > F.view[0] / 2 && A.x === B.x ? -1 : 1) * (wdt / 2 + 12) * (A.x === B.x ? 1 : (B.x > A.x ? -1 : 1));
+        mx = Math.max(wdt / 2 + 8, Math.min(F.view[0] - wdt / 2 - 8, mx));
+        mbg.setAttribute('x', mx - wdt / 2); mbg.setAttribute('y', my - 15); mbg.setAttribute('width', wdt);
+        mt.setAttribute('x', mx); mt.setAttribute('y', my); mt.textContent = st.msg; mg.style.display = '';
+      } else mg.style.display = 'none';
+      var lite = !!st.lite;
+      pc.style.display = lite ? 'none' : ''; pn.style.display = (!lite && cur.notes.length && st.carryNotes !== false) ? '' : 'none';
+      pr.setAttribute('stroke-dasharray', lite ? '3 3' : ''); pr.setAttribute('height', lite ? 16 : 24); pr.setAttribute('y', lite ? -8 : -12);
+      pr.style.fill = lite ? '#fff' : '';
+      pod.style.display = st.pod === false ? 'none' : '';
+      var off = function (q) { return 'translate(' + q.x + 'px,' + (q.below ? q.y + q.h / 2 + 16 : q.y - q.h / 2 - 16) + 'px)'; };
+      if (st.from && st.to && !jump) {
+        pod.style.transition = 'none'; pod.style.transform = off(A);
+        pod.getBoundingClientRect(); pod.style.transition = ''; pod.style.transform = off(B);
+      } else { pod.style.transition = 'none'; pod.style.transform = off(B); pod.getBoundingClientRect(); pod.style.transition = ''; }
+      /* step card */
+      var rows = [['What happens', st.what], ['Why', st.why], [st.failLabel || 'If it fails', st.fail]].filter(function (r) { return r[1]; });
+      stepc.innerHTML = '<p class="h">' + sc.label + ' ' + chip(st.tag || sc.tag) + '</p><h3>' + st.title + '</h3><dl>' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>' +
+        (st.carry ? '<div class="wire"><span class="lbl">Travelling now</span>' + st.carry.map(function (c) { var cls = c.charAt(0) === '+' ? ' big' : (c.charAt(0) === '~' ? ' note' : ''); return '<span class="pay' + cls + '">' + c.replace(/^[+~]/, '') + '</span>'; }).join('') + '</div>' : '');
+      /* the payment right now */
+      var facts = Object.keys(cur.facts).filter(function (q) { return cur.facts[q]; }).map(function (q) { return '<li><b>' + q + '</b><span>' + cur.facts[q] + '</span></li>'; }).join('');
+      nowc.innerHTML = '<p class="h">The payment right now</p>' + envelope(cur) + '<ul class="facts">' + facts + '</ul>';
+      /* events */
+      logc.innerHTML = '<p class="h">Events so far</p><ul class="log">' + (events.length ? events.map(function (o) {
+        return '<li' + (o.fresh ? ' class="' + (jump ? '' : 'in') + '" style="font-weight:700"' : '') + '>' + lamp(o.e.k) + '<span>' + o.e.n + '</span><span class="who">' + (o.e.who || '') + '</span></li>';
+      }).join('') : '<li class="empty">Nothing yet. Step forward to see the first event.</li>') + '</ul>';
+      if (F.compare) {
+        var ci = F.scenarios.indexOf(sc);
+        $('#' + key + 'Cmp').innerHTML = '<div class="hd"></div>' + F.scenarios.map(function (q, n) { return '<div class="hd' + (n === ci ? ' sel' : '') + '">' + q.label + ' ' + chip(q.tag) + '</div>'; }).join('') +
+          F.compare.map(function (r) { return '<div class="rw">' + r[0] + '</div><div' + (ci === 0 ? ' class="sel"' : '') + '>' + r[1] + '</div><div' + (ci === 1 ? ' class="sel"' : '') + '>' + r[2] + '</div>'; }).join('');
+      }
+    };
+  }
+  function start(pl) { stop(); pl.play.textContent = 'Pause'; state.timer = setInterval(function () { if (pl.go(1)) stop(); }, D.playMs || 3200); }
+  function stop() { if (state.timer) { clearInterval(state.timer); state.timer = null; } for (var k in players) players[k].play.textContent = 'Play'; }
+
+  /* ---------------- tab 3: the addendum bench ---------------- */
+  function buildNotes() {
+    var p = $('#p-notes'), L = D.lab;
+    var g = h('div', 'bench');
+    g.innerHTML = '<div class="card"><p class="h">1 · The sealed exchange object ' + chip('today') + '</p><div class="sheet" id="labObj"></div><div class="sealrow" id="labSeal"></div>' +
+      '<div class="tamper"><b>Try the forbidden thing.</b> Change the value date inside the envelope instead of adding an addendum entry.<br><button id="labTamper" aria-pressed="false" style="margin-top:8px">Edit the sealed object</button><div id="labTamperSay" style="margin-top:8px;font-size:14px"></div></div></div>' +
+      '<div class="card"><p class="h">2 · Addendum entries: switch them on and off ' + chip('agreed') + '</p><div class="try" id="labNotes"></div><div class="verdict" id="labVerdict"></div></div>' +
+      '<div class="card"><p class="h">3 · The wire as the rail sends it ' + chip('agreed') + '</p><div class="sheet sent" id="labOut"></div><p style="font-size:13.5px;color:var(--mute);margin:10px 0 0" id="labOutSay"></p></div>';
+    p.appendChild(g);
+    L.notes.forEach(function (n) {
+      var b = h('button', 'note-btn', '<span class="box"></span><span><b>' + n.key + ': ' + n.value + '</b><span class="d">' + n.d + '</span></span>');
+      b.dataset.id = n.id; b.setAttribute('aria-pressed', 'false');
+      b.onclick = function () { state.notes[n.id] = !state.notes[n.id]; state.lastNote = n.id; renderNotes(); setHash(); };
+      $('#labNotes').appendChild(b);
+    });
+    $('#labTamper').onclick = function () { state.tamper = !state.tamper; renderNotes(); setHash(); };
+    renderNotes();
+  }
+  function renderNotes() {
+    var L = D.lab, obj = L.object.map(function (r) { return r.slice(); });
+    if (state.tamper) obj.forEach(function (r) { if (r[0] === L.tamper.path) r[1] = L.tamper.value; });
+    var text = obj.map(function (r) { return r[0] + ': ' + r[1]; }).join('\n');
+    var seal = sha256(text), seal0 = sha256(L.object.map(function (r) { return r[0] + ': ' + r[1]; }).join('\n'));
+    $('#labObj').innerHTML = obj.map(function (r) { return (state.tamper && r[0] === L.tamper.path) ? '<span class="ch" style="background:#F6C9C2;color:#7C1B12">' + r[0] + ': ' + r[1] + '</span>' : r[0] + ': ' + r[1]; }).join('\n');
+    var sr = $('#labSeal'); sr.className = 'sealrow' + (state.tamper ? ' broken' : '');
+    sr.innerHTML = '<span class="dot"></span><span><b>' + (state.tamper ? 'A different seal' : 'exchangeObjectId') + '</b> (SHA-256 of the text above)<br><code>' + seal + '</code></span>';
+    $('#labTamper').setAttribute('aria-pressed', state.tamper ? 'true' : 'false');
+    $('#labTamper').textContent = state.tamper ? 'Put the original back' : 'Edit the sealed object';
+    $('#labTamperSay').innerHTML = state.tamper ? L.tamper.say.replace('{old}', '<code>' + seal0.slice(0, 8) + '…</code>').replace('{new}', '<code>' + seal.slice(0, 8) + '…</code>') : '';
+    var out = {}, order = [];
+    obj.forEach(function (r) { out[r[0]] = { v: r[1] }; order.push(r[0]); });
+    var applied = 0, kept = 0;
+    L.notes.forEach(function (n) {
+      var on = !!state.notes[n.id], b = $('#labNotes [data-id="' + n.id + '"]');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false'); $('.box', b).textContent = on ? '✓' : '';
+      if (!on) return;
+      if (n.effect === 'apply') { var path = n.target || ('exchangeObject.' + n.key).replace('exchangeObject.', ''); if (!out[path]) { out[path] = { v: n.value, ch: true }; order.splice(order.indexOf(n.after) + 1, 0, path); } else { out[path] = { v: n.value, ch: true }; } applied++; }
+      else kept++;
+    });
+    $('#labOut').innerHTML = order.map(function (k) { return out[k].ch ? '<span class="ch">' + k + ': ' + out[k].v + '</span>' : k + ': ' + out[k].v; }).join('\n');
+    $('#labOutSay').innerHTML = applied + (applied === 1 ? ' entry' : ' entries') + ' applied, ' + kept + ' kept but not applied. An addendum entry never changes the seal: the rail changes its own copy for the message, never the sealed object.';
+    var last = L.notes.filter(function (n) { return n.id === state.lastNote; })[0], v = $('#labVerdict');
+    if (last && state.notes[last.id]) { v.className = 'verdict k-' + last.k; v.innerHTML = '<b>' + last.verdict[0] + '</b> ' + last.verdict[1] + ' ' + chip(last.tag); }
+    else { v.className = 'verdict k-info'; v.innerHTML = '<b>Switch an entry on.</b> ' + L.hint; }
+  }
+
+  /* ---------------- tab 5: words and open points ---------------- */
+  function buildWords() {
+    var p = $('#p-words');
+    var inp = h('input', 'search'); inp.type = 'search'; inp.placeholder = 'Find a word, for example SNAG'; inp.setAttribute('aria-label', 'Find a word');
+    var g = h('div', 'gloss');
+    p.appendChild(inp); p.appendChild(g);
+    function draw() {
+      var q = inp.value.trim().toLowerCase();
+      var items = D.words.filter(function (w) { return !q || (w.t + ' ' + w.d).toLowerCase().indexOf(q) >= 0; });
+      g.innerHTML = items.length ? items.map(function (w) { return '<div class="g"><b>' + w.t + '</b> ' + chip(w.tag) + '<p>' + w.d + '</p></div>'; }).join('') : '<p>No word matches. Clear the box to see all ' + D.words.length + '.</p>';
+    }
+    inp.oninput = draw; draw();
+    var o = h('div'); o.innerHTML = '<p class="h" style="margin-top:18px">What nobody has decided yet ' + chip('open') + '</p><ul class="asks">' + D.open.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>';
+    p.appendChild(o);
+  }
+
+  /* ---------------- start ---------------- */
+  function fromHash() {
+    var x = (location.hash || '').replace('#', '').split('-'), id = x[0];
+    if (!D.tabs.some(function (t) { return t.id === id; })) return show('idea', true);
+    if (id === 'idea' && x[1]) pickWord(x[1]);
+    if (players[id] && x[1]) { var n = parseInt(x[x.length - 1], 10), sc = x.slice(1, isNaN(n) ? x.length : x.length - 1).join('-'); if (D[id].scenarios.some(function (q) { return q.id === sc; })) state.flow[id] = { sc: sc, i: isNaN(n) ? 0 : Math.max(0, n - 1) }; }
+    if (id === 'notes' && x[1]) { x.slice(1).join('-').split('.').forEach(function (k) { if (k === 'tamper') state.tamper = true; else { state.notes[k] = true; state.lastNote = k; } }); renderNotes(); }
+    show(id, true);
+  }
+  buildTabs(); buildIdea();
+  players.journey = new Player('journey');
+  buildNotes();
+  players.back = new Player('back');
+  buildWords();
+  fromHash();
+  window.addEventListener('hashchange', fromHash);
+  /* ---------------- full screen ---------------- */
+  var root = document.documentElement, fsBtn = $('#fs');
+  var fsReq = root.requestFullscreen || root.webkitRequestFullscreen, fsExit = document.exitFullscreen || document.webkitExitFullscreen;
+  function fsOn() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function fsToggle() { try { var r = fsOn() ? fsExit.call(document) : fsReq.call(root); if (r && r.catch) r.catch(function () {}); } catch (e) { /* refused by the browser: the page stays as it is */ } }
+  function fsShow() { var on = fsOn(); fsBtn.setAttribute('aria-pressed', on ? 'true' : 'false'); $('span', fsBtn).textContent = on ? 'Exit full screen' : 'Full screen'; }
+  if (fsReq && fsExit) {
+    fsBtn.onclick = fsToggle;
+    document.addEventListener('fullscreenchange', fsShow); document.addEventListener('webkitfullscreenchange', fsShow);
+  } else { fsBtn.hidden = true; $('#fsHint').hidden = true; }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey && fsReq && fsExit) { fsToggle(); return; }
+    if (e.key >= '1' && e.key <= String(D.tabs.length)) { show(D.tabs[+e.key - 1].id); return; }
+    var pl = players[state.tab];
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      var d = e.key === 'ArrowRight' ? 1 : -1;
+      if (pl) { stop(); pl.go(d); }
+      else if (state.tab === 'idea') { var ws = D.idea.words, i = ws.map(function (w) { return w.id; }).indexOf(state.word); pickWord(ws[(i + d + ws.length) % ws.length].id); setHash(); }
+      e.preventDefault();
+    }
+    if (e.key === ' ' && pl && !(e.target && e.target.tagName === 'BUTTON')) { state.timer ? stop() : start(pl); e.preventDefault(); }
+  });
+  window.__wire = { state: state, players: players, show: show };
+})();
+
+</script>
+</body>
+</html>
