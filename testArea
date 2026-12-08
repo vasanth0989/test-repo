@@ -1,23 +1,13 @@
-Structured vs hybrid address -> FIS JSON
+Links:
+Setup, with the Maven dependency: 
+https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html
+What it does differently from the real service: 
+https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.UsageNotes.html
+AWS sample project with the start code: 
+https://github.com/awslabs/amazon-dynamodb-local-samples
 
-Structured: granular fields only (streetName, city, countryCode etc). addressLine1/2 not allowed.
+Hi Kaushik, on the local DynamoDB set-up for the tests: I think we can skip Docker.
 
-Hybrid: same granular fields plus addressLine1 and addressLine2. city and countryCode required, lines optional (70 chars each), no third line.
+AWS ships DynamoDB Local as a Java library, so we can run it in memory inside the test JVM, like H2 for a relational DB. We add it as a test-only dependency (software.amazon.dynamodb:DynamoDBLocal, 3.x), start it in the test set-up, create the table and point the normal SDK client at it. Production code stays the same, only the endpoint changes.
 
-FIS JSON has no addressLine1/addressLine2. It has one list, addressLine; the two lines go into it in order.
-
-Mapping to FIS postalAddress:
-- addressLine1, addressLine2 -> addressLine: ["line 1", "line 2"]
-- city -> townName
-- countryCode -> country
-- stateCode -> countrySubDivision
-- postalCode -> postCode
-- postalBox -> postBox
-- other granular fields -> same name
-
-Example:
-"postalAddress": {"townName": "McLean", "country": "US", "addressLine": ["1680 Capital One Drive", "Suite 100"]}
-
-Mapper already does this, no change needed.
-
-Open for FIS: does OPF accept lines and structured fields together on one address?
+Why I prefer it: the tests run with a plain gradle test on our laptops and on Jenkins, with no Docker Compose and no Docker needed on the build agents. The Docker image runs the same DynamoDB Local anyway, so we lose nothing.
