@@ -1,13 +1,34 @@
-Links:
-Setup, with the Maven dependency: 
-https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html
-What it does differently from the real service: 
-https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.UsageNotes.html
-AWS sample project with the start code: 
-https://github.com/awslabs/amazon-dynamodb-local-samples
+Impediments and dependencies
 
-Hi Kaushik, on the local DynamoDB set-up for the tests: I think we can skip Docker.
+FIS SOW is signed. FIS sandbox access and FIS support are not available yet.
+Open questions to FIS: source channel field in pain.001, field name spellings in the API contract, repeat handling, a status or heartbeat URL, address form. Answers are still needed.
+UETR: no upstream system supplies one today. Decision still needed on who creates it and which payment object field carries it.
+Okta entitlements: details received and creation is in progress. One internal question is open on a component the request asks for. FIS confirmation of the set-up on its side is still open.
+Composite pipeline and EventBridge set-up are new to the team; we are learning them while we build.
 
-AWS ships DynamoDB Local as a Java library, so we can run it in memory inside the test JVM, like H2 for a relational DB. We add it as a test-only dependency (software.amazon.dynamodb:DynamoDBLocal, 3.x), start it in the test set-up, create the table and point the normal SDK client at it. Production code stays the same, only the endpoint changes.
+Completed
 
-Why I prefer it: the tests run with a plain gradle test on our laptops and on Jenkins, with no Docker Compose and no Docker needed on the build agents. The Docker image runs the same DynamoDB Local anyway, so we lose nothing.
+pain.001 V9 changes of the shared mapping library integrated.
+Turing integration for account numbers implemented.
+Contingency: file-based route to OPF assessed with a high-level LOE; decision taken to go with the API route.
+Wire Rail II API specification updated for the hand-over from PayX (POST), in a working session with the PayX team, with the field, validation and error mapping. Open points reviewed.
+Submitter API: repository and pipeline set up, running to the build stage.
+Mapping library wired into the Wire Rail II service as the message generation step.
+WireMock Cloud access received.
+
+In flight
+
+Wire Rail II API: database code for storing the payment and its status (in review).
+SQS queues and the stream-to-queue dispatch set-up.
+Okta entitlements creation.
+Pipeline: deploy stages for the dev environment.
+
+Upcoming
+
+Deployment to the AWS dev environment through the pipeline.
+Wire Rail II API: controller layer generated from the specification, connected to DynamoDB.
+Wire Rail II API: first layer of validation, including the rules that depend on the input.
+SQS queue set-up finished and tested.
+FIS sandbox: get access and run the first checks.
+Data mapping questions worked through with FIS.
+Okta: SSO onboarding once the entitlements are created; then the FIS answers.
