@@ -62,7 +62,7 @@ paths:
 
         **Duplicates.** The operation is idempotent on `payment.exchangeObjectId`. A request with an
         `exchangeObjectId` that was seen before gets the first answer again: the first `202` with the
-        first `receivedAt`, or the first refusal. Nothing new is stored, so a retry after a timeout or a
+        first `receivedTimestamp`, or the first refusal. Nothing new is stored, so a retry after a timeout or a
         `5xx` is safe. A corrected wire is a new payment with new identifiers.
 
         **Validation, in the order it runs.** All findings of one step are returned together in
@@ -80,7 +80,7 @@ paths:
         | Property of `exchangeObject` | `WIRE-OUTBOUND-GPN` | `WIRE-OUTBOUND-CORP` | `WIRE-OUTBOUND-DRAWDOWN` |
         |---|---|---|---|
         | `paymentTypeCode` | `CTRC`, `BTRC` | `CTRC`, `BTRC` | `DRC`, `DRB` |
-        | `paymentType` | `NOS`, `FRB` | `NOS`, `FRB` | letters only |
+        | `paymentType` | `NOS`, `FRB` | `NOS`, `FRB` | `NOS`, `FRB` |
         | `payerBank` | not allowed | not allowed | required |
         | `payer.address` | optional | optional | required |
         | `payee.address` | required | required | optional |
@@ -93,7 +93,7 @@ paths:
         | R01 | `exchangeObject` | Either `transactionAmount` greater than zero with `currencyCode`, or `exchangeRate.instructedAmount` greater than zero with `exchangeRate.foreignExchangeCurrencyCode` | `RULE_AMOUNT_OR_EXCHANGE_RATE` |
         | R02 | every bank that is sent | `swiftBankIdentifierCode`, or `bankSystemIdentifier` together with `bankCode` | `RULE_BANK_IDENTIFIER` |
         | R03 | every bank that is sent | When `bankSystemIdentifier` is `USABA`, `bankCode` is exactly nine digits | `RULE_BANK_CODE_USABA` |
-        | R04 | `payer`, `payee` | At least one of: `accountNumber` with `accountIdType`; `identificationNumber` with `identificationNumberType`; `organizationIdentificationNumber` with `organizationIdentificationNumberType`; `bankIdentifierCode` | `RULE_PARTY_IDENTIFIER` |
+        | R04 | `payer`, `payee` | `accountNumber` is required. An identification number with its type, or a `bankIdentifierCode`, may be sent in addition and does not replace it | `RULE_PARTY_ACCOUNT_REQUIRED` |
         | R05 | `payer`, `payee` | `accountNumber` and `accountIdType` are sent together or not at all | `RULE_ACCOUNT_NUMBER_TYPE_PAIR` |
         | R06 | `payer`, `payee` | An identification number is sent with its type, and a type with its number | `RULE_IDENTIFICATION_TYPE_PAIR` |
         | R07 | all five parties | `identificationNumber` and `organizationIdentificationNumber` are never sent together | `RULE_PARTY_IDENTIFICATION_EXCLUSIVE` |
@@ -105,13 +105,13 @@ paths:
         | Rule | The rule | `errorDetails[].id` |
         |---|---|---|
         | M01 | A value date is present: `addendum.valueDate`, or else `exchangeObject.valueDate` | `MESSAGE_VALUE_DATE_MISSING` |
-        | M02 | `payer` and `payee` each carry an `accountNumber` and an `accountName` | `MESSAGE_PARTY_ACCOUNT_MISSING` |
+        | M02 | `payer` and `payee` each carry an `accountName` | `MESSAGE_PARTY_ACCOUNT_NAME_MISSING` |
 
         **What the caller does with the answer.**
 
         | Answer | Meaning | Payment Exchange |
         |---|---|---|
-        | `202` | Accepted; the outcome follows by notification | Records `receivedAt` and waits |
+        | `202` | Accepted; the outcome follows by notification | Records `receivedTimestamp` and waits |
         | `400`, `422` with an `id` that starts with `REFUSED_` | Refused; this wire will not be delivered | Stops the payment and never retries |
         | `401`, `403`, `429`, `500`, `503`, a time-out, or a `400` or `422` with any other `id` | Temporary | Repeats the identical request, then replays; parks the payment when replays are used up |
 
@@ -136,7 +136,7 @@ paths:
           description: |
             Accepted and stored. It has not been sent yet; the final outcome is reported to Payment
             Exchange later, so there is no `Location` header. Also returned, with the first
-            `receivedAt`, for a duplicate of an accepted wire.
+            `receivedTimestamp`, for a duplicate of an accepted wire.
           content:
             application/json;v=1:
               schema:
@@ -146,7 +146,7 @@ paths:
                   summary: The wire was accepted
                   value:
                     exchangeObjectId: 9f2c1e7a4b3d5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcd
-                    receivedAt: '2026-12-01T14:32:07Z'
+                    receivedTimestamp: '2026-12-01T14:32:07Z'
                     requestId: b7e2c9d4-1f3a-4e6b-9c8d-2a5f7e1b3c90
                     wireTransactionId: 0f8fad5b-d9cb-469f-a165-70867728950e
         '400':
@@ -471,7 +471,7 @@ components:
         | `RULE_AMOUNT_OR_EXCHANGE_RATE` | R01 | 3 |
         | `RULE_BANK_IDENTIFIER` | R02 | 3 |
         | `RULE_BANK_CODE_USABA` | R03 | 3 |
-        | `RULE_PARTY_IDENTIFIER` | R04 | 3 |
+        | `RULE_PARTY_ACCOUNT_REQUIRED` | R04 | 3 |
         | `RULE_ACCOUNT_NUMBER_TYPE_PAIR` | R05 | 3 |
         | `RULE_IDENTIFICATION_TYPE_PAIR` | R06 | 3 |
         | `RULE_PARTY_IDENTIFICATION_EXCLUSIVE` | R07 | 3 |
@@ -530,7 +530,7 @@ components:
         | `errorDetails[].id` | Meaning |
         |---|---|
         | `MESSAGE_VALUE_DATE_MISSING` | M01 |
-        | `MESSAGE_PARTY_ACCOUNT_MISSING` | M02 |
+        | `MESSAGE_PARTY_ACCOUNT_NAME_MISSING` | M02 |
         | `MESSAGE_FIELD_NOT_MAPPABLE` | Another value the message cannot carry; `field` names it |
       content:
         application/json;v=1:
@@ -1378,10 +1378,8 @@ components:
           example: DRC
         paymentType:
           type: string
-          minLength: 1
-          maxLength: 35
-          pattern: '^[a-zA-Z]+$'
-          description: The network instruction type of the drawdown, letters only.
+          description: The network instruction type of the drawdown. The same two values as on the other wires; what makes it a drawdown is `paymentTypeCode`.
+          enum: [NOS, FRB]
           example: FRB
         payer:
           $ref: '#/components/schemas/DrawdownPayerParty'
@@ -1399,7 +1397,7 @@ components:
           type: string
           minLength: 1
           maxLength: 35
-          description: The account number, tokenized; never a clear account number. Rules R04 and R05, checked by the service - sent together with `accountIdType`, and required unless an identification number with its type or a `bankIdentifierCode` is sent. Rule M02 - the message for the payment engine needs it.
+          description: The account number, tokenized; never a clear account number. Rules R04 and R05, checked by the service - required on a payer and on a payee, and sent together with `accountIdType`.
           example: tok_3b7d9a41c6e2
         accountIdType:
           type: string
@@ -1427,7 +1425,7 @@ components:
           minLength: 1
           maxLength: 11
           pattern: '^[0-9a-zA-Z]+$'
-          description: The BIC of the party, when the party is itself a financial institution. On a payer or payee it satisfies rule R04.
+          description: The BIC of the party, when the party is itself a financial institution. On a payer or payee it does not replace the account number (rule R04).
           example: EXMPUS33
         customerId:
           type: string
@@ -1482,7 +1480,7 @@ components:
           type: string
           minLength: 1
           maxLength: 35
-          description: The account number, tokenized; never a clear account number. Rules R04 and R05, checked by the service - sent together with `accountIdType`, and required unless an identification number with its type or a `bankIdentifierCode` is sent. Rule M02 - the message for the payment engine needs it.
+          description: The account number, tokenized; never a clear account number. Rules R04 and R05, checked by the service - required on a payer and on a payee, and sent together with `accountIdType`.
           example: tok_3b7d9a41c6e2
         accountIdType:
           type: string
@@ -1510,7 +1508,7 @@ components:
           minLength: 1
           maxLength: 11
           pattern: '^[0-9a-zA-Z]+$'
-          description: The BIC of the party, when the party is itself a financial institution. On a payer or payee it satisfies rule R04.
+          description: The BIC of the party, when the party is itself a financial institution. On a payer or payee it does not replace the account number (rule R04).
           example: EXMPUS33
         customerId:
           type: string
@@ -1565,7 +1563,7 @@ components:
           type: string
           minLength: 1
           maxLength: 35
-          description: The account number, tokenized; never a clear account number. Rules R04 and R05, checked by the service - sent together with `accountIdType`, and required unless an identification number with its type or a `bankIdentifierCode` is sent. Rule M02 - the message for the payment engine needs it.
+          description: The account number, tokenized; never a clear account number. Rules R04 and R05, checked by the service - required on a payer and on a payee, and sent together with `accountIdType`.
           example: tok_3b7d9a41c6e2
         accountIdType:
           type: string
@@ -1593,7 +1591,7 @@ components:
           minLength: 1
           maxLength: 11
           pattern: '^[0-9a-zA-Z]+$'
-          description: The BIC of the party, when the party is itself a financial institution. On a payer or payee it satisfies rule R04.
+          description: The BIC of the party, when the party is itself a financial institution. On a payer or payee it does not replace the account number (rule R04).
           example: EXMPUS33
         customerId:
           type: string
@@ -1640,14 +1638,14 @@ components:
           $ref: '#/components/schemas/Address'
     DrawdownPayeeParty:
       type: object
-      description: The party whose account is credited, on a drawdown. No property is required by itself. Rules R04 to R07 and M02 apply.
+      description: The party whose account is credited, on a drawdown. The definition itself requires no property; rule R04 requires the account number. Rules R04 to R07 and M02 apply.
       additionalProperties: false
       properties:
         accountNumber:
           type: string
           minLength: 1
           maxLength: 35
-          description: The account number, tokenized; never a clear account number. Rules R04 and R05, checked by the service - sent together with `accountIdType`, and required unless an identification number with its type or a `bankIdentifierCode` is sent. Rule M02 - the message for the payment engine needs it.
+          description: The account number, tokenized; never a clear account number. Rules R04 and R05, checked by the service - required on a payer and on a payee, and sent together with `accountIdType`.
           example: tok_3b7d9a41c6e2
         accountIdType:
           type: string
@@ -1675,7 +1673,7 @@ components:
           minLength: 1
           maxLength: 11
           pattern: '^[0-9a-zA-Z]+$'
-          description: The BIC of the party, when the party is itself a financial institution. On a payer or payee it satisfies rule R04.
+          description: The BIC of the party, when the party is itself a financial institution. On a payer or payee it does not replace the account number (rule R04).
           example: EXMPUS33
         customerId:
           type: string
@@ -1745,7 +1743,7 @@ components:
           minLength: 1
           maxLength: 11
           pattern: '^[0-9a-zA-Z]+$'
-          description: The BIC of the party, when the party is itself a financial institution. On a payer or payee it satisfies rule R04.
+          description: The BIC of the party, when the party is itself a financial institution. On a payer or payee it does not replace the account number (rule R04).
           example: EXMPUS33
         customerId:
           type: string
@@ -2019,17 +2017,17 @@ components:
     WirePaymentAcknowledgement:
       type: object
       description: Returned when a wire payment is accepted, and again for every duplicate of it.
-      required: [exchangeObjectId, receivedAt, requestId, wireTransactionId]
+      required: [exchangeObjectId, receivedTimestamp, requestId, wireTransactionId]
       properties:
         exchangeObjectId:
           type: string
           pattern: '^[0-9a-f]{64}$'
           description: The `exchangeObjectId` that was sent, unchanged.
           example: 9f2c1e7a4b3d5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcd
-        receivedAt:
+        receivedTimestamp:
           type: string
           format: date-time
-          description: When the wire rail accepted the wire, RFC 3339 in UTC. The same value on every duplicate. The name is the one the hand-over contract with Payment Exchange uses.
+          description: When the wire rail accepted the wire, RFC 3339 in UTC. The same value on every duplicate.
           example: '2026-12-01T14:32:07Z'
         requestId:
           type: string
@@ -2318,7 +2316,7 @@ components:
         id:
           type: string
           description: The code that identifies the kind of finding. The `FIELD_` and `BODY_` ids come from the definition, the `RULE_` ids from the rules between fields, the `MESSAGE_` ids from the mapping preconditions.
-          enum: [BODY_NOT_READABLE, FIELD_REQUIRED, FIELD_NOT_ALLOWED, FIELD_TYPE_INVALID, FIELD_LENGTH_INVALID, FIELD_PATTERN_INVALID, FIELD_VALUE_NOT_ALLOWED, FIELD_AMOUNT_INVALID, RULE_AMOUNT_OR_EXCHANGE_RATE, RULE_BANK_IDENTIFIER, RULE_BANK_CODE_USABA, RULE_PARTY_IDENTIFIER, RULE_ACCOUNT_NUMBER_TYPE_PAIR, RULE_IDENTIFICATION_TYPE_PAIR, RULE_PARTY_IDENTIFICATION_EXCLUSIVE, RULE_ADDENDUM_RESULT_INVALID, MESSAGE_VALUE_DATE_MISSING, MESSAGE_PARTY_ACCOUNT_MISSING, MESSAGE_FIELD_NOT_MAPPABLE]
+          enum: [BODY_NOT_READABLE, FIELD_REQUIRED, FIELD_NOT_ALLOWED, FIELD_TYPE_INVALID, FIELD_LENGTH_INVALID, FIELD_PATTERN_INVALID, FIELD_VALUE_NOT_ALLOWED, FIELD_AMOUNT_INVALID, RULE_AMOUNT_OR_EXCHANGE_RATE, RULE_BANK_IDENTIFIER, RULE_BANK_CODE_USABA, RULE_PARTY_ACCOUNT_REQUIRED, RULE_ACCOUNT_NUMBER_TYPE_PAIR, RULE_IDENTIFICATION_TYPE_PAIR, RULE_PARTY_IDENTIFICATION_EXCLUSIVE, RULE_ADDENDUM_RESULT_INVALID, MESSAGE_VALUE_DATE_MISSING, MESSAGE_PARTY_ACCOUNT_NAME_MISSING, MESSAGE_FIELD_NOT_MAPPABLE]
           example: FIELD_REQUIRED
         field:
           type: string
