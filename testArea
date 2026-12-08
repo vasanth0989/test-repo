@@ -5,6 +5,7 @@ Open questions to FIS: source channel field in pain.001, field name spellings in
 UETR: no upstream system supplies one today. Decision still needed on who creates it and which payment object field carries it.
 Okta entitlements: details received and creation is in progress. One internal question is open on a component the request asks for. FIS confirmation of the set-up on its side is still open.
 Composite pipeline and EventBridge set-up are new to the team; we are learning them while we build.
+Way back from Wire Rail II to PayX: the direction under discussion is pause and release, where Wire Rail II calls the Kharon API to release the payment with the rail status, instead of a callback. Not decided yet. If confirmed, Wire Rail II depends on the Kharon API (access, which payment identifier to send, failure handling) and the callback part of the agreed contract and of the design changes.
 
 Completed
 
@@ -28,7 +29,9 @@ Upcoming
 Deployment to the AWS dev environment through the pipeline.
 Wire Rail II API: controller layer generated from the specification, connected to DynamoDB.
 Wire Rail II API: first layer of validation, including the rules that depend on the input.
+Way back to PayX: confirm pause and release with architecture and the platform team, then update the design and the specification.
 SQS queue set-up finished and tested.
 FIS sandbox: get access and run the first checks.
 Data mapping questions worked through with FIS.
 Okta: SSO onboarding once the entitlements are created; then the FIS answers.
+
