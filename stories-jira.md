@@ -8,6 +8,7 @@ No new stories. Every piece of work below reuses a story that is already on the 
 |---|---|---|---|---|
 | Vasanth | ENTPMTS-143578 | 5 | 5 | Update content, pull into 26.4.6 |
 | Vasanth | ENTPMTS-143577 | 5 | 5 | Update content, pull into 26.4.6 |
+| Vasanth | ENTPMTS-145622 | 5 | 3 | Update content, assign, pull into 26.4.6 |
 | Kaushik | ENTPMTS-146767 | 3 | 1 | Update content, close in 26.4.5 |
 | Kaushik | ENTPMTS-143504 | 5 | 5 | Update content, assign, pull into 26.4.6 |
 | Kaushik | ENTPMTS-143505 | 5 | 3 | Update content, assign, pull into 26.4.6 |
@@ -16,9 +17,9 @@ No new stories. Every piece of work below reuses a story that is already on the 
 | Tejaswi | ENTPMTS-145624 | 3 | 5 | Update content, assign, pull into 26.4.6 |
 | Tejaswi | ENTPMTS-145337 | 3 | 3 | Update content, assign, pull into 26.4.6 |
 
-Totals for 26.4.6: Vasanth 10, Kaushik 10, Tejaswi 11. Sprint 31.
+Totals for 26.4.6: Vasanth 13, Kaushik 10, Tejaswi 11. Sprint 34.
 
-ENTPMTS-145622 (align the message with the FIS samples, 5) stays in the backlog until the FIS data-mapping sessions are on the calendar. Sending the question list needs no story.
+Changed after the refinement: ENTPMTS-145622 is in the sprint as the FIS mapping story (3 points), and ENTPMTS-143504 and ENTPMTS-143505 now say which AWS account is used for dev and for QA.
 
 ---
 
@@ -64,6 +65,24 @@ Not in this story: the call to FIS itself (ENTPMTS-145337), the Sweeper, and the
 [ ] Unit tests cover grant, refusal, expiry, final state and the repeat; the path runs locally against a local DynamoDB
 ```
 
+### ENTPMTS-145622 (5 points to 3)
+
+**Title**
+Confirm the wire message mapping with FIS for each wire type and align the request with the FIS samples
+
+**Description**
+The request sent to the OPF API has to match what FIS expects for a customer transfer, a bank transfer and a drawdown. Today a batch component on the FIS side builds these messages, so any rule it applies by channel has to be known before the API route replaces it. This story compares what the mapping library produces with the FIS samples, takes the mapping questions and the technical set-up into the working sessions with FIS, and applies the answers received in the sprint. It is 3 points because it closes on the comparison and on the answers received, not on FIS answering everything.
+
+**Acceptance criteria**
+```
+[ ] The generated request for a customer transfer, a bank transfer and a drawdown is compared field by field with the FIS sample requests, and every difference is listed
+[ ] The mapping questions are sent to FIS ahead of the working session, including whether the component that builds the messages today applies any rule by channel
+[ ] A mapping working session is held with FIS and each answer is recorded against its question in one tracking sheet
+[ ] The technical set-up FIS needs is confirmed and listed: contract id, applications, and the identifiers in the business application header
+[ ] An answer that changes the message is applied in the mapping library with a test
+[ ] Questions still open at the end of the sprint are listed with who owes the answer
+```
+
 ---
 
 ## Kaushik
@@ -89,19 +108,19 @@ Reduced from 3 to 1. The queues are not created under this story: the table and 
 ### ENTPMTS-143504 (5 points, unchanged)
 
 **Title**
-Provision the Wire II dev infrastructure from one repository: DynamoDB table, submit queue and dead-letter queue
+Provision the Wire II infrastructure from one repository: DynamoDB table, submit queue and dead-letter queue under the Wire II ASV
 
 **Description**
-The Bank Wire Rail II API writes the payment to a DynamoDB table and hands it to the Submitter through a queue. This story creates one infrastructure repository for Wire II and a pipeline that provisions the table, the submit queue and the dead-letter queue in the dev account, so that both services use resources built the same way in every environment.
+The Bank Wire Rail II API writes the payment to a DynamoDB table and hands it to the Submitter through a queue. The table used so far was provisioned under another ASV. This story creates one infrastructure repository for Wire II with a common pipeline that provisions the table, the submit queue and the dead-letter queue under the Wire II ASV. Dev goes to the shared dev account; the new Wire II accounts are used from QA onwards.
 
 **Acceptance criteria**
 ```
-[ ] One infrastructure repository for Wire II exists with its pipeline, under the Wire II ASV
-[ ] The pipeline creates the DynamoDB table in the dev account with the keys and indexes the transaction record code uses
+[ ] One infrastructure repository for Wire II exists with one pipeline for the table and the queues, under the Wire II ASV
+[ ] The pipeline creates the DynamoDB table in the shared dev account with the keys and indexes the transaction record code uses; the services no longer use the table under the old ASV
 [ ] The pipeline creates the submit queue and the dead-letter queue in dev with the agreed settings and the redrive policy between them
 [ ] The API role can write to the table and send to the queue; the Submitter role can read from the queue and read and update the table; nothing wider
 [ ] Table and queue names reach the services as configuration per environment, with no secret in the repository
-[ ] A second pipeline run changes nothing, and the README says how to add an environment
+[ ] The Wire II QA account is a second target by configuration only, and the README says how to run the pipeline for each account
 ```
 
 ### ENTPMTS-143505 (5 points to 3)
@@ -110,15 +129,15 @@ The Bank Wire Rail II API writes the payment to a DynamoDB table and hands it to
 Pipeline and dev deployment of the Bank Wire Rail II API: a POST stores the payment in DynamoDB in dev
 
 **Description**
-The mapping library already builds and publishes through its pipeline. What is left of this story is the API: build it, deploy it to the dev account and prove that a request sent from a developer machine ends as a record in the DynamoDB table in dev. It is 3 points because the library half is done.
+The mapping library already builds and publishes through its pipeline. What is left of this story is the API: build it, deploy it to the shared dev account and prove that a request sent from a developer machine ends as a record in the DynamoDB table in dev. The API also gets its DNS name, pointed at the dev load balancer for now, so that it can be registered in Exchange and the PayX integration service can start calling it; the name is re-pointed when the service reaches QA. It is 3 points because the library half is done.
 
 **Acceptance criteria**
 ```
-[ ] The pipeline builds the Bank Wire Rail II API, runs its tests and deploys it to the dev account under the Wire II ASV
+[ ] The pipeline builds the Bank Wire Rail II API, runs its tests and deploys it to the shared dev account under the Wire II ASV
 [ ] The health check of the deployed service answers
 [ ] A POST sent from Postman to the dev endpoint with a made-up payment is answered with 202
 [ ] The record for that payment is in the DynamoDB table in dev, with the account numbers tokenised
-[ ] A repeat of the same request adds no second record
+[ ] The DNS name of the API is created and points at the dev load balancer, ready for the Exchange registration
 [ ] The Postman request and the steps to run it are in the repository README
 ```
 
@@ -185,22 +204,4 @@ Turing access for the Wire II services
 [ ] A token is obtained and a de-tokenise call is shown to work in dev
 [ ] It is recorded on the story that the Submitter needs no registration of its own for Turing
 [ ] The deployment of the Submitter to dev is moved to ENTPMTS-145624
-```
-
----
-
-## Held in the backlog: ENTPMTS-145622 (5 points)
-
-Text for when the FIS data-mapping sessions are scheduled.
-
-**Title** (unchanged)
-Align the message with the FIS sample requests and the data-mapping elaboration
-
-**Acceptance criteria**
-```
-[ ] The generated request for a customer wire, a bank wire and a drawdown is compared field by field with the FIS sample requests, and every difference is listed
-[ ] The open mapping questions are sent to FIS and tracked in one sheet with an owner and a status for each
-[ ] The questions are walked through in the FIS data-mapping sessions, and each answer is recorded against its question
-[ ] An answer that changes the message is applied in the mapping library with a test
-[ ] Questions still open at the end of the sprint are listed with who owes the answer
 ```
