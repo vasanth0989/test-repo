@@ -1,37 +1,19 @@
-Impediments and dependencies
+Hi team, quick recap and asks for the Wires decommissioning overview.
 
-FIS SOW is signed. FIS sandbox access and FIS support are not available yet.
-Open questions to FIS: source channel field in pain.001, field name spellings in the API contract, repeat handling, a status or heartbeat URL, address form. Answers are still needed.
-UETR: no upstream system supplies one today. Decision still needed on who creates it and which payment object field carries it.
-Okta entitlements: details received and creation is in progress. One internal question is open on a component the request asks for. FIS confirmation of the set-up on its side is still open.
-Composite pipeline and EventBridge set-up are new to the team; we are learning them while we build.
-Way back from Wire Rail II to PayX: the direction under discussion is pause and release, where Wire Rail II calls the Kharon API to release the payment with the rail status, instead of a callback. Not decided yet. If confirmed, Wire Rail II depends on the Kharon API (access, which payment identifier to send, failure handling) and the callback part of the agreed contract and of the design changes.
+*Context:* On Monday there are 30-min sessions per product (ACH, checks, then wires). We need to present a short overview of Wires so the dependent teams can be identified and engaged.
 
-Completed
+*What we need:* 3 slides
+1. What the Wires product is
+2. What we did for the migration
+3. Decommissioning plan and dependencies
 
-pain.001 V9 changes of the shared mapping library integrated.
-Turing integration for account numbers implemented.
-Contingency: file-based route to OPF assessed with a high-level LOE; decision taken to go with the API route.
-Wire Rail II API specification updated for the hand-over from PayX (POST), in a working session with the PayX team, with the field, validation and error mapping. Open points reviewed.
-Submitter API: repository and pipeline set up, running to the build stage.
-Mapping library wired into the Wire Rail II service as the message generation step.
-WireMock Cloud access received.
+*Questions the deck must answer:*
+• ABA routing: what is the impact if the routing number changes to the new routing number?
+• Does decommissioning affect any work currently in progress?
+• If BPM still has unprocessed cases in its queue at decommission, how are they handled?
 
-In flight
+*Asks:*
+• Help drafting the slides, including the timeline and the changes made since January (future-dated disable, etc.)
+• Input on the BPM and batch side, especially the unprocessed queue question
 
-Wire Rail II API: database code for storing the payment and its status (in review).
-SQS queues and the stream-to-queue dispatch set-up.
-Okta entitlements creation.
-Pipeline: deploy stages for the dev environment.
-
-Upcoming
-
-Deployment to the AWS dev environment through the pipeline.
-Wire Rail II API: controller layer generated from the specification, connected to DynamoDB.
-Wire Rail II API: first layer of validation, including the rules that depend on the input.
-Way back to PayX: confirm pause and release with architecture and the platform team, then update the design and the specification.
-SQS queue set-up finished and tested.
-FIS sandbox: get access and run the first checks.
-Data mapping questions worked through with FIS.
-Okta: SSO onboarding once the entitlements are created; then the FIS answers.
-
+*Timeline:* Need the draft by Friday for review, ahead of Monday's session. I'll set up a quick call today or tomorrow to go over details.
